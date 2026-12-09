@@ -138,24 +138,36 @@ You can safely tighten Global Security without touching individual keys -- restr
 
 ## Audit Log
 
-Kado writes one JSON object per line (NDJSON) to `<log-directory>/kado-audit.log`. Every request gets one entry -- allowed or denied. **Content is never logged**: only metadata (who, what, where, decision).
+Kado writes one JSON object per line (NDJSON) to `<log-directory>/kado-audit.log`. Each tool call that reaches the permission checks gets one entry: `allowed`, `denied`, or -- for `kado-read`, `kado-write`, `kado-delete` and `kado-rename` -- `failed` when the call passed the checks and then failed (stale `expectedModified`, file not found, adapter error). **Content is never logged**: only metadata (who, what, where, decision).
+
+Not recorded: calls without an API key, calls whose arguments are rejected before the permission checks (`VALIDATION_ERROR` from argument parsing), requests refused by the rate limiter, and failures of `kado-search`, `kado-graph`, `kado-graph-audit` and `kado-open-notes` after an allowed check.
 
 Example lines:
 
 ```json
-{"timestamp":"2026-03-31T14:29:06.365+02:00","apiKeyId":"kado_9e1d...","operation":"read","dataType":"note","path":"Projects/doc.md","decision":"allowed"}
-{"timestamp":"2026-03-31T14:29:07.100+02:00","apiKeyId":"kado_9e1d...","operation":"update","dataType":"frontmatter","path":"Projects/doc.md","decision":"denied","gate":"datatype-permission"}
+{"timestamp":"2026-03-31T14:29:06.365+02:00","apiKeyId":"kado_9e1d88c0","operation":"note","dataType":"note","path":"Projects/doc.md","decision":"allowed","durationMs":3}
+{"timestamp":"2026-03-31T14:29:07.100+02:00","apiKeyId":"kado_9e1d88c0","operation":"frontmatter","dataType":"frontmatter","path":"Projects/doc.md","decision":"denied","gate":"datatype-permission"}
+{"timestamp":"2026-03-31T14:29:08.250+02:00","apiKeyId":"kado_9e1d88c0","operation":"note","dataType":"note","path":"Projects/doc.md","decision":"failed","code":"CONFLICT","reason":"editor-unsaved"}
 ```
 
-| Field | Description |
-|-------|-------------|
-| `timestamp` | ISO 8601 with local timezone offset |
-| `apiKeyId` | Truncated key ID of the caller |
-| `operation` | `read` / `create` / `update` / `delete` / `search` |
-| `dataType` | `note` / `frontmatter` / `dataview-inline-field` / `file` |
-| `path` | Vault-relative path (or search query descriptor for search ops) |
-| `decision` | `allowed` or `denied` |
-| `gate` | On denial only: which permission gate rejected the request |
+| Field | When present | Description |
+|-------|--------------|-------------|
+| `timestamp` | always | ISO 8601 with local timezone offset |
+| `apiKeyId` | always | Truncated key ID of the caller |
+| `operation` | always | The request's `operation` argument. For read, write, delete and rename this is the data type (`note`, `frontmatter`, `dataview-inline-field`, `file`, `tags`, `folder`); for search and graph calls the search/graph operation (`byName`, `listDir`, `backlinks`, ...); `openNotes` for `kado-open-notes` |
+| `dataType` | all but open-notes | Data type the permission check used: `note` / `frontmatter` / `dataview-inline-field` / `file` (search, graph, `tags` and folder operations count as `note`) |
+| `path` | when the call has a path | Vault-relative path; for rename the source path |
+| `query` | search, rename, open-notes | Search query; for rename the target path; for open-notes the scope |
+| `decision` | always | `allowed`, `denied` or `failed` |
+| `gate` | `denied` only | Which check rejected the request (`authenticate`, `global-scope`, `key-scope`, `datatype-permission`, `path-access`, `tag-access`, `folder-scope-neutrality`, `feature-gate` for open notes, or `timeout` for a rename whose link-update dialog was not answered) |
+| `code` | `failed` only | Canonical error code, e.g. `CONFLICT`, `NOT_FOUND`, `VALIDATION_ERROR`, `INTERNAL_ERROR` |
+| `reason` | `failed` with `code` `CONFLICT` | Why the write conflicted: `modified-mismatch`, `modified-required`, `editor-unsaved`, `heading-moved` or `already-exists` (see [Conflict reasons](api-reference.md#conflict-reasons)) |
+| `durationMs` | `allowed` only | Time the call took, at least 1 |
+| `permittedCount` | `allowed` open-notes only | Number of open notes returned after filtering |
+| `bodyTouched` | `allowed` writes only | `true` on partial note writes, `false` on frontmatter writes (body byte-identical); absent otherwise |
+| `mode` | `allowed` partial note writes | Partial write mode (`append`, `prepend`, `insertUnderHeading`, `replaceSection`, `replaceRange`) |
+
+`failed`, `code` and `reason` are available from Kado 1.5.0.
 
 When the log reaches **Max log size** (configured in the General tab), the file is rotated (`kado-audit.log.1`, `.2`, ...) and older rotations beyond **Retained logs** are deleted.
 
@@ -174,4 +186,4 @@ The glyph's colour conveys state, and the tooltip carries the same text (colour 
 | Write | amber, throbbing | A mutating call -- write / delete / rename -- is running (`Kado: write — key '<name>'`) |
 | Denied | red, steady | The last call was rejected; lingers a few seconds with the gate name, then self-clears |
 
-Read/write throbs are brief; a burst of calls keeps the glyph lit because each call extends the window. A denial lingers longer so you notice it, then clears on its own -- no click needed. Clicking the glyph opens Kado's settings (and nothing else). The indicator reflects permission decisions and successful access; a permitted call that then fails (e.g. `NOT_FOUND`) is recorded in the audit log but does not animate the bar.
+Read/write throbs are brief; a burst of calls keeps the glyph lit because each call extends the window. A denial lingers longer so you notice it, then clears on its own -- no click needed. Clicking the glyph opens Kado's settings (and nothing else). The indicator reflects permission decisions and successful access; a permitted read, write, delete or rename that then fails (e.g. `NOT_FOUND`, `CONFLICT`) is recorded in the audit log as `failed` but does not animate the bar.

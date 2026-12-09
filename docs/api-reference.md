@@ -387,7 +387,7 @@ For `operation="note"`, the `mode` parameter selects a **partial write** that ta
 
 **Empty content deletes:** for `replaceSection` and `replaceRange`, an empty `content` string **deletes** the addressed span — this is valid, not an error. (`insertUnderHeading` with empty content is a no-op.)
 
-**Dirty-editor guard (applies to all modes):** if the target file is open in Obsidian with **unsaved** changes, every write mode — including lock-free `append`/`prepend` — returns `CONFLICT` (plus a user-facing Notice) and makes **no** change. Live editor keystrokes are never silently overwritten.
+**Dirty-editor guard (applies to all modes):** if the target file is open in Obsidian with **unsaved** changes, every write mode — including lock-free `append`/`prepend` — returns `CONFLICT` with `reason: "editor-unsaved"` (plus a user-facing Notice) and makes **no** change. Re-reading alone does not resolve it: the note must be saved (Obsidian auto-saves about 2 s after the last keystroke) or closed first. Live editor keystrokes are never silently overwritten.
 
 **Concurrency classification:** a partial write is **always** treated as a note **update** (never a create), regardless of whether `expectedModified` is present (ADR-2). It checks `note.write` (update) permission and never reports "note already exists".
 
@@ -397,7 +397,7 @@ For `operation="note"`, the `mode` parameter selects a **partial write** that ta
 |---|---|
 | `VALIDATION_ERROR` | Malformed mode/param combo: unknown mode, missing/invalid range bounds, inverted range, a bound above the caps, a `replaceRange` `start` past EOF, both or neither of `heading`/`headingPath`, non-string `content` for a partial write, or a required `expectedModified` omitted for insert/replace. Caught at the mapper boundary (or, for past-EOF ranges, in the adapter). |
 | `NOT_FOUND` | The target heading/section does not exist (for `insertUnderHeading`/`replaceSection`). Never a silent append. |
-| `CONFLICT` | Stale `expectedModified` (insert/replace), the file is open and dirty (any mode), **or** the heading index moved since it was read (stale-cache guard). No mutation occurs. |
+| `CONFLICT` | Stale `expectedModified` (insert/replace; `reason: "modified-mismatch"`), the file is open and dirty (any mode; `reason: "editor-unsaved"`), **or** the heading index moved since it was read (stale-cache guard; `reason: "heading-moved"`). No mutation occurs. See [Conflict reasons](#conflict-reasons). |
 | `FORBIDDEN` | The key lacks `note.write` (writes) — partial writes use the same permission as full note writes. |
 
 **Audit log:** partial writes are recorded with `bodyTouched: true` and the `mode` value, so auditors can see which span-level operation ran.
@@ -517,15 +517,19 @@ Kado uses the `expectedModified` parameter to distinguish creates from updates a
 | Scenario | `expectedModified` | File exists | Result |
 |---|---|---|---|
 | Create new file | Omitted | No | File created |
-| Create new file | Omitted | Yes | **CONFLICT** — must read first |
+| Create new file | Omitted | Yes | **CONFLICT**, `reason: "modified-required"` — read first to update it, or choose another path to create |
+| Create new file | Omitted | No, but appears before the write lands | **CONFLICT**, `reason: "already-exists"` |
 | Update existing | Set to `modified` from prior read | Yes, mtime matches | File updated |
-| Update existing | Set to `modified` from prior read | Yes, mtime differs | **CONFLICT** — re-read required |
+| Update existing | Set to `modified` from prior read | Yes, mtime differs | **CONFLICT**, `reason: "modified-mismatch"` — re-read required |
+| Update existing | Set to `modified` from prior read | No (deleted since the read) | **CONFLICT**, `reason: "modified-mismatch"` |
+
+Kado cannot tell a create from an update that forgot `expectedModified`, so a create on a path that is already taken answers `modified-required`, not `already-exists`. Its hint names both ways out.
 
 **Recommended workflow:**
 
 1. Call `kado-read` to get the current file content and `modified` timestamp.
 2. Call `kado-write` with `expectedModified` set to the `modified` value from step 1.
-3. If you receive a `CONFLICT` error, re-read and retry.
+3. If you receive a `CONFLICT` error, act on its `reason` (see [Conflict reasons](#conflict-reasons)): re-read and retry for `modified-mismatch` / `modified-required` / `heading-moved`; ask the user to save or close the note for `editor-unsaved`; pick another path for `already-exists`.
 
 **Implicit parent-folder creation (`mkdir -p`).** Creating a note or file at a path whose parent folders don't exist yet **creates them automatically** — writing `Projects/2026/Q1/plan.md` when `Projects/2026/Q1/` is absent just works. There is no separate "create folder" operation and no need to pre-create the directory. Folders only come into existence as parents of a written file; Kado does not create empty folders on their own. The folder creation happens within the path you are already permitted to write, so it grants no access the write itself did not already have.
 
@@ -610,15 +614,24 @@ Kado uses the `expectedModified` parameter to distinguish creates from updates a
 ```json
 {
   "code": "CONFLICT",
-  "message": "File was updated in the background. Re-read before retrying."
+  "reason": "modified-mismatch",
+  "message": "File was updated in the background. Re-read before retrying.",
+  "_hints": [
+    {
+      "do": "kado-read",
+      "with": { "operation": "note", "path": "Projects/doc.md" },
+      "why": "The file changed since your last read. Re-read it, then retry with the new \"modified\" value as expectedModified."
+    }
+  ]
 }
 ```
 
-**CONFLICT error (update without expectedModified):**
+**CONFLICT error (update without expectedModified, or a create on a path that is already taken):**
 
 ```json
 {
   "code": "CONFLICT",
+  "reason": "modified-required",
   "message": "expectedModified is required when updating an existing file. Read the file first to get the current modified timestamp."
 }
 ```
@@ -659,7 +672,7 @@ Remove content from the Obsidian vault. Notes and files are moved to the user's 
 
 1. Call `kado-read` to get the current `modified` timestamp.
 2. Call `kado-delete` with `expectedModified` set to that value.
-3. On `CONFLICT`, re-read and retry (the file was modified between your read and delete).
+3. On `CONFLICT` (`reason: "modified-mismatch"`), re-read and retry (the file was modified between your read and delete).
 4. On `NOT_FOUND`, the target doesn't exist — nothing to delete.
 
 ### Examples
@@ -784,6 +797,7 @@ Remove content from the Obsidian vault. Notes and files are moved to the user's 
 ```json
 {
   "code": "CONFLICT",
+  "reason": "modified-mismatch",
   "message": "File was updated in the background. Re-read before deleting."
 }
 ```
@@ -874,7 +888,7 @@ Renaming a folder rewrites the path of **every** descendant (`A/old/note.md → 
 
 1. Call `kado-read` on the source to get its current `modified` timestamp.
 2. Call `kado-rename` with `expectedModified` set to that value.
-3. On `CONFLICT`, either the source changed since your read or the target already exists — re-read / pick another target.
+3. On `CONFLICT`, check `reason`: `modified-mismatch` means the source changed since your read (re-read and retry); `already-exists` means the target is taken (pick another target).
 4. On `NOT_FOUND`, the source doesn't exist.
 
 ### Examples
@@ -987,6 +1001,7 @@ When the offending descendant is not readable by the key, the path is withheld:
 ```json
 {
   "code": "CONFLICT",
+  "reason": "already-exists",
   "message": "Target already exists: 200 Notes/2026-budget.md"
 }
 ```
@@ -996,6 +1011,7 @@ When the offending descendant is not readable by the key, the path is withheld:
 ```json
 {
   "code": "CONFLICT",
+  "reason": "modified-mismatch",
   "message": "File was updated in the background. Re-read before renaming."
 }
 ```
@@ -1216,7 +1232,7 @@ windows can make results disagree with the actual disk state:
 This is intended Obsidian behaviour, not a Kado defect, and it does **not** risk
 data corruption: note reads/writes go through `vault.read`/`vault.process`
 (direct, uncached disk I/O), and heading-targeted writes fail safe with
-`CONFLICT` if the cached heading position no longer matches the file. Only
+`CONFLICT` (`reason: "heading-moved"`) if the cached heading position no longer matches the file. Only
 *enumeration* (search/list) reflects the lag.
 
 **If results look wrong after a restart or external bulk change:** give Obsidian
@@ -1950,14 +1966,14 @@ Pathless, so there is no single source note to gate on: `kado-graph-audit` requi
 
 ## Error Reference
 
-All errors are returned as MCP tool results with `isError: true` and a JSON body containing `code` and `message`.
+All errors are returned as MCP tool results with `isError: true` and a JSON body `{code, message}`. A `CONFLICT` body also carries `reason` (see [Conflict reasons](#conflict-reasons)); any error body may carry the optional `_hints` array. Non-`CONFLICT` bodies never have a `reason` key.
 
 | Code | HTTP Equivalent | When it occurs | Example message |
 |---|---|---|---|
 | `UNAUTHORIZED` | 401 | Missing or invalid Bearer token | `"Missing authentication token"` |
 | `FORBIDDEN` | 403 | Permission denied by any gate in the chain, or by a tag rule | `"Path not in scope"`, `"Access denied by tag rules."` |
 | `NOT_FOUND` | 404 | Requested file does not exist in the vault | `"File not found: Calendar/missing.md"` |
-| `CONFLICT` | 409 | `expectedModified` mismatch or missing on update | `"File was updated in the background. Re-read before retrying."` |
+| `CONFLICT` | 409 | The write could not be applied safely: stale or missing `expectedModified` (also a create on an existing path), the note is open with unsaved changes, a targeted heading moved, or the target path is taken. `reason` names which | `"File was updated in the background. Re-read before retrying."` |
 | `VALIDATION_ERROR` | 400 | Invalid parameters or missing required fields | `"mapReadRequest: missing required field \"path\""` |
 | `INTERNAL_ERROR` | 500 | Unexpected server-side failure | *(varies)* |
 
@@ -1966,9 +1982,27 @@ All errors are returned as MCP tool results with `isError: true` and a JSON body
 ```json
 {
   "code": "CONFLICT",
-  "message": "File was updated in the background. Re-read before retrying."
+  "reason": "editor-unsaved",
+  "message": "File Projects/doc.md is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).",
+  "_hints": [
+    { "why": "The note is open in Obsidian with unsaved changes. Ask the user to save (Cmd/Ctrl+S) or close the note, then retry. Re-reading alone does not resolve this." }
+  ]
 }
 ```
+
+### Conflict reasons
+
+Every `CONFLICT` carries a `reason` from a closed set, so a client can choose the recovery without parsing `message`. `code` and `message` are unchanged; `reason` is additive and available from Kado 1.5.0. Each reason comes with exactly one `_hints` entry.
+
+| `reason` | Cause | What fixes it | Hint |
+|---|---|---|---|
+| `modified-mismatch` | `expectedModified` differs from the file's current `modified` (write, delete, rename source), or the file was deleted since the read | Re-read, retry with the new `modified` value | `kado-read` the path |
+| `modified-required` | An existing file was written without `expectedModified`. This includes a create (`kado-write` without `expectedModified`) on a path that is already taken — Kado cannot tell the two apart | To update: read, retry with `expectedModified`. To create: choose another path | `kado-read` the path; the text also names the create case |
+| `editor-unsaved` | The note is open in Obsidian with unsaved changes (any note write mode, including `append`/`prepend`) | Ask the user to save (Cmd/Ctrl+S) or close the note, or wait for Obsidian's auto-save (about 2 s after the last keystroke), then retry. Re-reading alone does not resolve it | Advisory only (no `do`) |
+| `heading-moved` | A heading-targeted write (`insertUnderHeading`, `replaceSection`) found the cached heading position stale | Re-read the note, then retry | `kado-read` the path |
+| `already-exists` | `kado-rename` onto an occupied target, or a file appeared at a create's path between the check and the write | Choose another path, or update the existing file (read it first for `expectedModified`) | Advisory only (no `do`) |
+
+A `CONFLICT` is also recorded in the audit log as a `failed` entry with `code` and `reason` (see [Audit Log](how-it-works.md#audit-log)).
 
 ---
 

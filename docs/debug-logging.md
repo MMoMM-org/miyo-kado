@@ -96,7 +96,7 @@ you can tell which client made the call:
 [Kado] kado-search allowed {"key":"kado_9e1d88c0","operation":"listDir","path":"allowed","durationMs":2}
 [Kado] kado-graph allowed {"key":"kado_9e1d88c0","operation":"backlinks","path":"allowed/Project Alpha.md","durationMs":1}
 [Kado] kado-read denied {"key":"kado_9e1d88c0","operation":"note","path":"nope/Credentials.md","gate":"global-scope"}
-[Kado] kado-write error {"key":"kado_9e1d88c0","operation":"note","path":"allowed/Project Alpha.md","code":"CONFLICT"}
+[Kado] kado-write error {"key":"kado_9e1d88c0","operation":"note","path":"allowed/Project Alpha.md","code":"CONFLICT","reason":"modified-mismatch"}
 ```
 
 Live example of allowed / denied / error lines in the console:
@@ -107,7 +107,10 @@ The `gate` field on denials tells you which permission gate rejected the
 request (one of `authenticate`, `global-scope`, `key-scope`,
 `datatype-permission`, `path-access`). The `code` field on tool-level
 errors carries the canonical error code (`CONFLICT`, `NOT_FOUND`,
-`VALIDATION_ERROR`, `INTERNAL_ERROR`). Note that a tool-level `error`
+`VALIDATION_ERROR`, `INTERNAL_ERROR`). On `CONFLICT` the line also carries
+`reason` (`modified-mismatch`, `modified-required`, `editor-unsaved`,
+`heading-moved`, `already-exists`; see
+[Conflict reasons](api-reference.md#conflict-reasons)), from Kado 1.5.0. Note that a tool-level `error`
 outcome is still a debug line — it only appears when Verbose is enabled.
 
 ### Genuine errors
