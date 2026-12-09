@@ -6,7 +6,7 @@
 
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
-import type {CoreError, CoreFileResult, CoreWriteResult} from '../types/canonical';
+import type {CoreFileResult, CoreWriteResult} from '../types/canonical';
 import {evaluatePermissions} from '../core/permission-chain';
 import {validateConcurrency} from '../core/concurrency-guard';
 import {resolveTagsReturnScope} from '../core/gates/datatype-permission';
@@ -17,7 +17,7 @@ import {mapReadRequest, mapWriteRequest} from './request-mapper';
 import {evaluateNoteTagAccess, isNoteCreate} from './tag-policy';
 import type {Extra, ToolDependencies} from './tool-deps';
 import {kadoReadShape, kadoWriteShape, KADO_READ_TOOL_DESCRIPTION, KADO_WRITE_TOOL_DESCRIPTION} from './tool-shapes';
-import {isCoreError, extractKeyId, missingAuthError} from './tool-support';
+import {isCoreError, extractKeyId, missingAuthError, toCoreError} from './tool-support';
 import {debugFields, logAllowed, logDenied} from './tool-logging';
 
 export function registerReadTool(server: McpServer, deps: ToolDependencies): void {
@@ -59,14 +59,11 @@ export function registerReadTool(server: McpServer, deps: ToolDependencies): voi
 			// Adapters throw *AdapterError with a `code` field (NOT_FOUND,
 			// CONFLICT, VALIDATION_ERROR). Surface those codes so MCP clients
 			// can distinguish missing files from real internal failures.
-			const asError = err as {code?: string; message?: string};
-			const code = (asError.code === 'CONFLICT' || asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR') ? asError.code : 'INTERNAL_ERROR';
-			kadoLog('kado-read error', {...debugFields(keyId, request), code, err: String(err)});
-			if (code !== 'INTERNAL_ERROR') {
-				const error: CoreError = {code: code, message: asError.message ?? String(err)};
-				return mapError(error, deriveHints({tool: 'kado-read', request, error}));
-			}
-			return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+			const error = toCoreError(err);
+			kadoLog('kado-read error', {...debugFields(keyId, request), code: error.code, ...(error.reason ? {reason: error.reason} : {}), err: String(err)});
+			return error.code === 'INTERNAL_ERROR'
+				? mapError(error)
+				: mapError(error, deriveHints({tool: 'kado-read', request, error}));
 		}
 	});
 }
@@ -115,14 +112,11 @@ export function registerWriteTool(server: McpServer, deps: ToolDependencies): vo
 			// `code` field (CONFLICT for open-dirty-editor collision, NOT_FOUND
 			// for missing targets, VALIDATION_ERROR for bad inputs). Surface
 			// those codes so MCP clients can retry correctly.
-			const asError = err as {code?: string; message?: string};
-			const code = (asError.code === 'CONFLICT' || asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR') ? asError.code : 'INTERNAL_ERROR';
-			kadoLog('kado-write error', {...debugFields(keyId, request), code, err: String(err)});
-			if (code !== 'INTERNAL_ERROR') {
-				const error: CoreError = {code: code, message: asError.message ?? String(err)};
-				return mapError(error, deriveHints({tool: 'kado-write', request, error}));
-			}
-			return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+			const error = toCoreError(err);
+			kadoLog('kado-write error', {...debugFields(keyId, request), code: error.code, ...(error.reason ? {reason: error.reason} : {}), err: String(err)});
+			return error.code === 'INTERNAL_ERROR'
+				? mapError(error)
+				: mapError(error, deriveHints({tool: 'kado-write', request, error}));
 		}
 	});
 }

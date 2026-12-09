@@ -1,17 +1,41 @@
 /**
  * Small helpers shared by the MCP tool handlers: key extraction, the auth
- * error, router-result narrowing and the rename timeout race. Split out of
- * tools.ts (#135).
+ * error, router-result narrowing, thrown-error conversion and the rename
+ * timeout race. Split out of tools.ts (#135).
  */
 
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import type {CoreError} from '../types/canonical';
+import {isConflictReason} from '../types/canonical';
 import type {RouteResult} from '../core/operation-router';
 import {mapError} from './response-mapper';
 import type {Extra} from './tool-deps';
 
 export function isCoreError(value: RouteResult): value is CoreError {
 	return 'code' in value && 'message' in value && !('content' in value) && !('items' in value);
+}
+
+/** The client-safe error for anything that is not a known adapter error. */
+const INTERNAL: CoreError = {code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'};
+
+/** Codes besides CONFLICT whose adapter message is safe to show the client. */
+const PASSTHROUGH_CODES = ['NOT_FOUND', 'VALIDATION_ERROR'] as const;
+
+/**
+ * Converts anything an adapter threw into a client-safe CoreError (spec 010).
+ * A CONFLICT keeps its reason; a CONFLICT without a known reason is a
+ * programming error, so it fails closed as INTERNAL_ERROR instead of guessing.
+ * The raw error is the caller's to log.
+ */
+export function toCoreError(err: unknown): CoreError {
+	const fields: {code?: unknown; reason?: unknown; message?: unknown} = typeof err === 'object' && err !== null ? err : {};
+	const {code, reason, message: raw} = fields;
+	const message = typeof raw === 'string' ? raw : String(err);
+	if (code === 'CONFLICT') {
+		return isConflictReason(reason) ? {code, reason, message} : {...INTERNAL};
+	}
+	const passthrough = PASSTHROUGH_CODES.find((c) => c === code);
+	return passthrough ? {code: passthrough, message} : {...INTERNAL};
 }
 
 /** Sentinel returned by raceWithTimeout when the work did not settle in time. */

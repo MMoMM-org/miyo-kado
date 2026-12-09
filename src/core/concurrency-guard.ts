@@ -39,6 +39,7 @@ export function validateConcurrency(request: CoreRequest, currentMtime: number |
 			allowed: false,
 			error: {
 				code: 'CONFLICT',
+				reason: 'modified-mismatch',
 				message: 'File was updated in the background. Re-read before deleting.',
 			},
 		};
@@ -59,6 +60,7 @@ export function validateConcurrency(request: CoreRequest, currentMtime: number |
 			allowed: false,
 			error: {
 				code: 'CONFLICT',
+				reason: 'modified-mismatch',
 				message: 'File was updated in the background. Re-read before renaming.',
 			},
 		};
@@ -101,6 +103,7 @@ export function validateConcurrency(request: CoreRequest, currentMtime: number |
 				allowed: false,
 				error: {
 					code: 'CONFLICT',
+					reason: 'modified-required',
 					message: 'expectedModified is required when updating an existing file. Read the file first to get the current modified timestamp.',
 				},
 			};
@@ -117,6 +120,7 @@ export function validateConcurrency(request: CoreRequest, currentMtime: number |
 		allowed: false,
 		error: {
 			code: 'CONFLICT',
+			reason: 'modified-mismatch',
 			message: 'File was updated in the background. Re-read before retrying.',
 		},
 	};

@@ -8,19 +8,24 @@
 import type {App, HeadingCache, TFile} from 'obsidian';
 import {MarkdownView, Notice, parseYaml} from 'obsidian';
 import type {ReadWriteAdapter} from '../core/operation-router';
-import type {CoreReadRequest, CoreWriteRequest, CoreFileResult, CoreWriteResult, CoreError, CoreErrorCode, HeadingTarget, NoteWritePartial} from '../types/canonical';
+import type {CoreReadRequest, CoreWriteRequest, CoreFileResult, CoreWriteResult, CoreError, CoreErrorCode, ConflictReason, HeadingTarget, NoteWritePartial} from '../types/canonical';
 import {extractInlineTags} from '../core/tag-utils';
 import {dedupePreservingOrder, frontmatterTags, innerYaml, splitFrontmatter} from '../core/note-tags';
 import {ensureParentFolder} from './ensure-parent-folder';
 import {firstXChars, firstXWords, sliceByLineRange, sliceByCharRange, applyAppend, applyPrepend} from '../core/partial-slice';
 
-/** Error thrown by vault adapters, wrapping a CoreError with its error code. */
+/**
+ * Error thrown by vault adapters, wrapping a CoreError with its error code
+ * and, for a CONFLICT, the reason that names its cause (spec 010).
+ */
 export class NoteAdapterError extends Error {
 	readonly code: CoreErrorCode;
+	readonly reason?: ConflictReason;
 
 	constructor(error: CoreError) {
 		super(error.message);
 		this.code = error.code;
+		if (error.code === 'CONFLICT') this.reason = error.reason;
 	}
 }
 
@@ -33,7 +38,7 @@ function sectionNotFoundError(name: string): NoteAdapterError {
 }
 
 function conflictError(path: string): NoteAdapterError {
-	return new NoteAdapterError({code: 'CONFLICT', message: `Note already exists: ${path}`});
+	return new NoteAdapterError({code: 'CONFLICT', reason: 'already-exists', message: `Note already exists: ${path}`});
 }
 
 // ============================================================
@@ -340,6 +345,7 @@ function contentsEquivalent(editor: string, cached: string): boolean {
 function conflictEditorError(path: string): NoteAdapterError {
 	return new NoteAdapterError({
 		code: 'CONFLICT',
+		reason: 'editor-unsaved',
 		message: `File ${path} is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).`,
 	});
 }
@@ -348,6 +354,7 @@ function conflictEditorError(path: string): NoteAdapterError {
 function staleSectionConflict(name: string): NoteAdapterError {
 	return new NoteAdapterError({
 		code: 'CONFLICT',
+		reason: 'heading-moved',
 		message: `Heading "${name}" moved since it was indexed. Re-read the note and retry.`,
 	});
 }

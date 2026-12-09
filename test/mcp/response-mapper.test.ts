@@ -75,11 +75,12 @@ function makeSearchResult(overrides?: Partial<CoreSearchResult>): CoreSearchResu
 }
 
 function makeCoreError(overrides?: Partial<CoreError>): CoreError {
+	// Partial of the CoreError union widens `code`; the caller pairs CONFLICT with a reason.
 	return {
 		code: 'NOT_FOUND',
 		message: 'Note not found',
 		...overrides,
-	};
+	} as CoreError;
 }
 
 // ---------------------------------------------------------------------------
@@ -541,7 +542,7 @@ describe('_hints attachment', () => {
 	});
 
 	it('attaches _hints to an error result', () => {
-		const result = mapError(makeCoreError({code: 'CONFLICT'}), [{do: 'kado-read', why: 're-read'}]);
+		const result = mapError(makeCoreError({code: 'CONFLICT', reason: 'modified-mismatch'}), [{do: 'kado-read', why: 're-read'}]);
 		const body = JSON.parse(readText(result)) as {_hints?: unknown[]; code?: string};
 
 		expect(body.code).toBe('CONFLICT');

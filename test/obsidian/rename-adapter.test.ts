@@ -122,7 +122,7 @@ describe('createRenameAdapter() — rename()', () => {
 
 		await expect(adapter.rename(makeRenameRequest()))
 			.rejects
-			.toMatchObject({code: 'CONFLICT'});
+			.toMatchObject({code: 'CONFLICT', reason: 'already-exists'});
 	});
 
 	it('does not call renameFile when the target is occupied', async () => {
@@ -184,7 +184,7 @@ describe('createRenameAdapter() — rename()', () => {
 
 		await expect(adapter.rename(makeRenameRequest({source: 'x/old.md', target: 'x/new.md'})))
 			.rejects
-			.toMatchObject({code: 'CONFLICT'});
+			.toMatchObject({code: 'CONFLICT', reason: 'already-exists'});
 	});
 });
 
@@ -246,8 +246,18 @@ describe('createRenameAdapter() — folder rename (in-place)', () => {
 
 		await expect(adapter.rename(folderRequest('Projects/alt', 'Projects/neu')))
 			.rejects
-			.toMatchObject({code: 'CONFLICT'});
+			.toMatchObject({code: 'CONFLICT', reason: 'already-exists'});
 		expect(renameFile).not.toHaveBeenCalled();
+	});
+
+	it('non-CONFLICT rename errors carry no reason', async () => {
+		const app = makeApp({getAbstractFileByPath: vi.fn().mockReturnValue(null)});
+		const adapter = createRenameAdapter(app as never);
+
+		const err: unknown = await adapter.rename(folderRequest('Projects/ghost', 'Projects/neu')).catch((e: unknown) => e);
+
+		expect(err).toMatchObject({code: 'NOT_FOUND'});
+		expect((err as {reason?: unknown}).reason).toBeUndefined();
 	});
 
 	it('throws NOT_FOUND when the source folder does not resolve', async () => {

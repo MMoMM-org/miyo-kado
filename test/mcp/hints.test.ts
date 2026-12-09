@@ -24,7 +24,7 @@ const readReq: CoreReadRequest = {operation: 'note', path: 'notes/a.md'} as Core
 
 describe('deriveHints()', () => {
 	it('suggests re-read + retry on CONFLICT', () => {
-		const hints = deriveHints({tool: 'kado-write', request: writeReq, error: {code: 'CONFLICT', message: 'changed'}});
+		const hints = deriveHints({tool: 'kado-write', request: writeReq, error: {code: 'CONFLICT', reason: 'modified-mismatch', message: 'changed'}});
 		expect(hints).toHaveLength(1);
 		expect(hints[0]!.do).toBe('kado-read');
 		expect(hints[0]!.with).toMatchObject({operation: 'note', path: 'notes/a.md'});

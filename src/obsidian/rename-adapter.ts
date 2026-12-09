@@ -16,18 +16,21 @@ import type {App} from 'obsidian';
 import {TFile, TFolder} from 'obsidian';
 import type {RenameAdapter} from '../core/operation-router';
 import {parentDir} from '../core/rename-policy';
-import type {CoreRenameRequest, CoreRenameResult, CoreError, CoreErrorCode} from '../types/canonical';
+import type {CoreRenameRequest, CoreRenameResult, CoreError, CoreErrorCode, ConflictReason} from '../types/canonical';
 
 // ---------------------------------------------------------------------------
 // Error type — shared pattern with the other adapters
 // ---------------------------------------------------------------------------
 
+/** Wraps a CoreError; a CONFLICT keeps its reason (spec 010). */
 export class RenameAdapterError extends Error {
 	readonly code: CoreErrorCode;
+	readonly reason?: ConflictReason;
 
 	constructor(error: CoreError) {
 		super(error.message);
 		this.code = error.code;
+		if (error.code === 'CONFLICT') this.reason = error.reason;
 	}
 }
 
@@ -36,7 +39,7 @@ function notFoundError(path: string): RenameAdapterError {
 }
 
 function conflictError(path: string): RenameAdapterError {
-	return new RenameAdapterError({code: 'CONFLICT', message: `Target already exists: ${path}`});
+	return new RenameAdapterError({code: 'CONFLICT', reason: 'already-exists', message: `Target already exists: ${path}`});
 }
 
 function validationError(message: string): RenameAdapterError {

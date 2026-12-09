@@ -6,7 +6,7 @@
 
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
-import type {CoreError, CoreDeleteResult, CoreRenameResult} from '../types/canonical';
+import type {CoreDeleteResult, CoreRenameResult} from '../types/canonical';
 import {evaluatePermissions} from '../core/permission-chain';
 import {evaluateRenamePermissions} from '../core/rename-policy';
 import {evaluateFolderDeletePermissions, evaluateFolderRenamePermissions, checkFolderRenameScopeNeutral} from '../core/folder-policy';
@@ -19,7 +19,7 @@ import {mapDeleteRequest, mapRenameRequest} from './request-mapper';
 import {evaluateFolderTagAccess, evaluateNoteTagAccess} from './tag-policy';
 import type {Extra, ToolDependencies} from './tool-deps';
 import {kadoDeleteShape, kadoRenameShape, KADO_DELETE_TOOL_DESCRIPTION, KADO_RENAME_TOOL_DESCRIPTION} from './tool-shapes';
-import {isCoreError, extractKeyId, missingAuthError, raceWithTimeout, TIMED_OUT} from './tool-support';
+import {isCoreError, extractKeyId, missingAuthError, raceWithTimeout, TIMED_OUT, toCoreError} from './tool-support';
 import {debugFields, logAllowed, logDenied} from './tool-logging';
 
 export function registerDeleteTool(server: McpServer, deps: ToolDependencies): void {
@@ -72,14 +72,11 @@ export function registerDeleteTool(server: McpServer, deps: ToolDependencies): v
 			return mapDeleteResult(result as CoreDeleteResult);
 		} catch (err: unknown) {
 			// Adapters throw DeleteAdapterError with a `code` field — propagate it as the canonical error
-			const asError = err as {code?: string; message?: string};
-			const code = (asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR') ? asError.code : 'INTERNAL_ERROR';
-			kadoLog('kado-delete error', {...debugFields(keyId, request), code, err: String(err)});
-			if (code !== 'INTERNAL_ERROR') {
-				const error: CoreError = {code: code, message: asError.message ?? String(err)};
-				return mapError(error, deriveHints({tool: 'kado-delete', request, error}));
-			}
-			return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+			const error = toCoreError(err);
+			kadoLog('kado-delete error', {...debugFields(keyId, request), code: error.code, ...(error.reason ? {reason: error.reason} : {}), err: String(err)});
+			return error.code === 'INTERNAL_ERROR'
+				? mapError(error)
+				: mapError(error, deriveHints({tool: 'kado-delete', request, error}));
 		}
 	});
 }
@@ -185,14 +182,11 @@ export function registerRenameTool(server: McpServer, deps: ToolDependencies): v
 			return mapRenameResult(result as CoreRenameResult);
 		} catch (err: unknown) {
 			// RenameAdapterError carries NOT_FOUND (missing source), CONFLICT (target exists) — surface those.
-			const asError = err as {code?: string; message?: string};
-			const code = (asError.code === 'CONFLICT' || asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR') ? asError.code : 'INTERNAL_ERROR';
-			kadoLog('kado-rename error', {key: truncateKeyId(keyId), code, err: String(err)});
-			if (code !== 'INTERNAL_ERROR') {
-				const error: CoreError = {code: code, message: asError.message ?? String(err)};
-				return mapError(error, deriveHints({tool: 'kado-rename', request, error}));
-			}
-			return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+			const error = toCoreError(err);
+			kadoLog('kado-rename error', {key: truncateKeyId(keyId), code: error.code, ...(error.reason ? {reason: error.reason} : {}), err: String(err)});
+			return error.code === 'INTERNAL_ERROR'
+				? mapError(error)
+				: mapError(error, deriveHints({tool: 'kado-rename', request, error}));
 		}
 	});
 }

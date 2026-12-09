@@ -25,6 +25,7 @@ import {createInlineFieldAdapter} from '../../src/obsidian/inline-field-adapter'
 import {createSearchAdapter} from '../../src/obsidian/search-adapter';
 import {createNoteDeleteAdapter, createFileDeleteAdapter, createFrontmatterDeleteAdapter, createFolderDeleteAdapter} from '../../src/obsidian/delete-adapter';
 import {createRenameAdapter} from '../../src/obsidian/rename-adapter';
+import {toCoreError} from '../../src/mcp/tool-support';
 import type {KadoConfig, CoreError, CoreRenameResult, CoreWriteResult} from '../../src/types/canonical';
 import type {AdapterRegistry, RouteResult} from '../../src/core/operation-router';
 
@@ -267,14 +268,7 @@ async function runPipeline(
 	try {
 		result = await router(request);
 	} catch (err: unknown) {
-		const asError = err as {code?: string; message?: string};
-		const code = (asError.code === 'CONFLICT' || asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR')
-			? (asError.code as CoreError['code'])
-			: 'INTERNAL_ERROR';
-		if (code !== 'INTERNAL_ERROR') {
-			return mapError({code, message: asError.message ?? String(err)});
-		}
-		return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+		return mapError(toCoreError(err));
 	}
 
 	// Step 5: map to CallToolResult

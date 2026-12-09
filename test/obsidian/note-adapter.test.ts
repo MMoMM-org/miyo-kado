@@ -125,6 +125,7 @@ describe('NoteAdapter', () => {
 
 			await expect(adapter.write(makeWriteRequest())).rejects.toMatchObject({
 				code: 'CONFLICT',
+				reason: 'already-exists',
 				message: expect.stringContaining('notes/test.md'),
 			});
 			expect(app.vault.create).not.toHaveBeenCalled();
@@ -403,6 +404,7 @@ describe('NoteAdapter', () => {
 				adapter.write(makeWriteRequest({content: 'new MCP content', expectedModified: 2000})),
 			).rejects.toMatchObject({
 				code: 'CONFLICT',
+				reason: 'editor-unsaved',
 				message: expect.stringContaining('open in the editor'),
 			});
 			expect(app.vault.process).not.toHaveBeenCalled();
@@ -498,7 +500,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makeWriteRequest({content: 'new', expectedModified: 2000})),
-			).rejects.toMatchObject({code: 'CONFLICT', message: expect.stringContaining('open in the editor')});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved', message: expect.stringContaining('open in the editor')});
 			expect(app.vault.process).not.toHaveBeenCalled();
 			expect(Notice._instances).toHaveLength(1);
 		});
@@ -516,7 +518,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makeWriteRequest({content: 'new', expectedModified: 2000})),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved'});
 			expect(app.vault.process).not.toHaveBeenCalled();
 		});
 	});
@@ -917,7 +919,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'append'}, 'new')),
-			).rejects.toMatchObject({code: 'CONFLICT', message: expect.stringContaining('open in the editor')});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved', message: expect.stringContaining('open in the editor')});
 			expect(app.vault.process).not.toHaveBeenCalled();
 			expect(Notice._instances).toHaveLength(1);
 			expect(Notice._instances[0]!.message).toContain('Kado wanted to modify test');
@@ -1020,7 +1022,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'prepend'}, 'new')),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved'});
 			expect(Notice._instances).toHaveLength(1);
 		});
 
@@ -1128,7 +1130,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'insertUnderHeading', heading: 'Tasks'}, 'content')),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved'});
 			expect(Notice._instances).toHaveLength(1);
 		});
 
@@ -1279,7 +1281,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'replaceSection', heading: 'Tasks'}, 'x')),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved'});
 			expect(Notice._instances).toHaveLength(1);
 		});
 
@@ -1386,7 +1388,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'replaceRange', basis: 'line', start: 1, end: 2}, 'x')),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved'});
 			expect(Notice._instances).toHaveLength(1);
 		});
 
@@ -1444,7 +1446,7 @@ describe('NoteAdapter', () => {
 
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'replaceRange', basis: 'char', start: 0, end: 5}, 'x')),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'editor-unsaved'});
 			expect(Notice._instances).toHaveLength(1);
 		});
 
@@ -1477,7 +1479,7 @@ describe('NoteAdapter', () => {
 			const adapter = createNoteAdapter(asApp(app));
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'replaceSection', heading: 'Tasks'}, 'y')),
-			).rejects.toMatchObject({code: 'CONFLICT'});
+			).rejects.toMatchObject({code: 'CONFLICT', reason: 'heading-moved'});
 		});
 
 		it('raises VALIDATION_ERROR when replaceRange line start is past EOF (M4)', async () => {
@@ -1509,6 +1511,54 @@ describe('NoteAdapter', () => {
 			await expect(
 				adapter.write(makePartialWriteRequest({mode: 'append'}, 42 as unknown as string)),
 			).rejects.toMatchObject({code: 'VALIDATION_ERROR'});
+		});
+
+		it('editor-unsaved CONFLICT keeps its exact message and the Notice', async () => {
+			const file = makeTFile({path: 'notes/test.md', ctime: 1000, mtime: 2000});
+			const {view} = makeLeafWithView(file, 'user typing');
+			vi.mocked(app.vault.getFileByPath).mockReturnValue(file);
+			vi.mocked(app.workspace.getLeavesOfType).mockReturnValue([{view} as unknown as never]);
+			vi.mocked(app.vault.cachedRead).mockResolvedValue('disk');
+
+			const adapter = createNoteAdapter(asApp(app));
+			await expect(adapter.write(makeWriteRequest({content: 'new', expectedModified: 2000}))).rejects.toMatchObject({
+				code: 'CONFLICT',
+				reason: 'editor-unsaved',
+				message: "File notes/test.md is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).",
+			});
+			expect(Notice._instances).toHaveLength(1);
+			expect(Notice._instances[0]!.message).toContain('Kado wanted to modify test');
+		});
+
+		it('heading-moved CONFLICT keeps its exact message', async () => {
+			const file = makeTFile({ctime: 1000, mtime: 2000});
+			vi.mocked(app.vault.getFileByPath).mockReturnValue(file);
+			vi.mocked(app.workspace.getLeavesOfType).mockReturnValue([]);
+			vi.mocked(app.metadataCache.getFileCache).mockReturnValue({
+				headings: [makeHeading('Title', 1, 0), makeHeading('Tasks', 2, 2)],
+			});
+			setupVaultProcess(file, '# Title\nintro\nmore intro\n## Tasks\nx');
+
+			const adapter = createNoteAdapter(asApp(app));
+			await expect(
+				adapter.write(makePartialWriteRequest({mode: 'insertUnderHeading', heading: 'Tasks'}, 'y')),
+			).rejects.toMatchObject({
+				code: 'CONFLICT',
+				reason: 'heading-moved',
+				message: 'Heading "Tasks" moved since it was indexed. Re-read the note and retry.',
+			});
+		});
+
+		it('non-CONFLICT adapter errors carry no reason (NOT_FOUND, VALIDATION_ERROR)', async () => {
+			vi.mocked(app.vault.getFileByPath).mockReturnValue(null);
+			const adapter = createNoteAdapter(asApp(app));
+			const notFound: unknown = await adapter.write(makePartialWriteRequest({mode: 'append'}, 'x')).catch((e: unknown) => e);
+			const invalid: unknown = await adapter.write(makePartialWriteRequest({mode: 'append'}, 42 as unknown as string)).catch((e: unknown) => e);
+
+			expect(notFound).toMatchObject({code: 'NOT_FOUND'});
+			expect(invalid).toMatchObject({code: 'VALIDATION_ERROR'});
+			expect((notFound as {reason?: unknown}).reason).toBeUndefined();
+			expect((invalid as {reason?: unknown}).reason).toBeUndefined();
 		});
 	});
 

@@ -39,7 +39,7 @@ function notFoundError(path: string): NoteAdapterError {
 }
 
 function conflictError(path: string): NoteAdapterError {
-	return new NoteAdapterError({code: 'CONFLICT', message: `File already exists: ${path}`});
+	return new NoteAdapterError({code: 'CONFLICT', reason: 'already-exists', message: `File already exists: ${path}`});
 }
 
 // ---------------------------------------------------------------------------

@@ -111,11 +111,12 @@ function makeSearchResult(overrides?: Partial<CoreSearchResult>): CoreSearchResu
 }
 
 function makeCoreError(overrides?: Partial<CoreError>): CoreError {
+	// Partial of the CoreError union widens `code`; the caller pairs CONFLICT with a reason.
 	return {
 		code: 'FORBIDDEN',
 		message: 'Access denied',
 		...overrides,
-	};
+	} as CoreError;
 }
 
 function makeReadPermissions() {
@@ -2274,7 +2275,7 @@ describe('response hints (_hints)', () => {
 	}
 
 	it('write CONFLICT carries a re-read hint', async () => {
-		const router = vi.fn(async () => ({code: 'CONFLICT', message: 'changed'} as CoreError));
+		const router = vi.fn(async () => ({code: 'CONFLICT', reason: 'modified-mismatch', message: 'changed'} as CoreError));
 		const handler = getHandler('kado-write', makeDeps({router}));
 
 		const result = await handler({operation: 'note', path: 'notes/a.md', content: 'x'}, makeExtra());
