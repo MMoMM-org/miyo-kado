@@ -76,6 +76,7 @@ The full request flow passes through five permission gates in order — see `doc
 ### Defenses in place
 
 - Bearer token authentication with constant-time comparison
+  - Tokens at rest are stored in plaintext in the plugin's `data.json` (a deliberate decision), so they travel with the vault through sync, git and backups. Users are told how to handle this in `docs/configuration.md` ("Where Keys Are Stored").
 - Path traversal rejection (`..`, null bytes, absolute paths, URL-encoded variants)
 - Optimistic concurrency via `expectedModified` on writes and deletes
 - Rate limiting (200 req/min per IP)
