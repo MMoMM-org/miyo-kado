@@ -161,6 +161,15 @@ Each API key is an independent access credential with its own scope.
 4. Configure paths and permissions (subset of global security)
 5. Copy the key ID -- this is the Bearer token for MCP clients
 
+### Where Keys Are Stored
+
+The key ID (`kado_…`) **is** the token, and Kado stores it in plaintext in `.obsidian/plugins/miyo-kado/data.json`. Anyone who has that file can use the key with the permissions you gave it. This is a deliberate design decision, so the main risk is `data.json` leaving your machine together with the vault:
+
+- **Git-tracked vaults** -- exclude `data.json` (or the whole `.obsidian/plugins/miyo-kado/` folder) in `.gitignore`, and never push it to a public repository.
+- **Synced vaults** (Obsidian Sync, iCloud, Dropbox, …) -- the same tokens are on every synced device and stored with the sync provider.
+- **Backups and config exports** -- treat them like passwords; a [config export](#backup--restore) includes the tokens by design.
+- **Suspected leak** -- [regenerate](#regenerating-a-key) the affected key (or delete it). The old token stops working immediately; update your MCP clients with the new one.
+
 ### Key Permissions
 
 Each key has:
