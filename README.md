@@ -187,11 +187,11 @@ Issues and pull requests are also very welcome.
 Contributions are welcome. The short version:
 
 1. **Open an issue first** for anything non-trivial (bugs, features, refactors) so we can align on scope before you invest time.
-2. **Fork & branch** from `master`. Use a descriptive branch name (e.g. `fix/search-tag-case`, `feat/granular-scopes`).
+2. **Fork & branch** from `main`. Use a descriptive branch name (e.g. `fix/search-tag-case`, `feat/granular-scopes`).
 3. **Keep changes focused** -- one feature or one fix per PR. See [Development Guide](docs/development.md) for build, test, and lint commands.
 4. **Tests & lint must pass** -- run `npm run build`, `npm test`, and `npm run lint` before pushing.
 5. **Conventional commits** -- e.g. `feat:`, `fix:`, `docs:`, `refactor:`. Release notes are generated from commit history.
-6. **Open a PR** against `master` and reference the issue. Small, reviewable diffs get merged fastest.
+6. **Open a PR** against `main` and reference the issue. Small, reviewable diffs get merged fastest.
 
 For security issues, please **do not** open a public issue -- email marcus@mmomm.org instead.
 

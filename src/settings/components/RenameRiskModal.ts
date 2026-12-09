@@ -17,7 +17,7 @@
 import {App, Modal, Setting} from 'obsidian';
 import {openFilesAndLinksSettings} from '../../obsidian/vault-config';
 
-const DOCS_URL = 'https://github.com/MMoMM-org/miyo-kado/blob/master/docs/api-reference.md#tool-kado-rename';
+const DOCS_URL = 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/api-reference.md#tool-kado-rename';
 
 export interface RenameRiskOptions {
 	/** Called when the user chooses to enable rename despite the risk. */

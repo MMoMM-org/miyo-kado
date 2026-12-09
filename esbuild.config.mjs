@@ -123,7 +123,7 @@ const context = await esbuild.context({
 });
 
 if (prod) {
-	// Versioning is owned by semantic-release on master. The local
+	// Versioning is owned by semantic-release on main. The local
 	// bumpPatchVersion() helper remains exported above for manual use, but
 	// production builds no longer mutate manifest.json or package.json —
 	// otherwise CI's `npm run build` would race against semantic-release and
