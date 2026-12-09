@@ -59,6 +59,7 @@ describe('deriveHints()', () => {
 			expect(hints[0]!.with).toEqual({operation: 'note', path: 'notes/a.md'});
 			expect(hints[0]!.why).toContain('needs the "modified" value');
 			expect(hints[0]!.why).toContain('expectedModified');
+			expect(hints[0]!.why).toContain('choose another path');
 		});
 
 		it('editor-unsaved is advisory: save or close the note, re-reading does not help', () => {
