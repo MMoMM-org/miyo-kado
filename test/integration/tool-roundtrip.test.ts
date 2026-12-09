@@ -7,6 +7,10 @@
  *
  * Uses real core logic throughout; only the Obsidian vault/metadataCache APIs
  * are mocked at the boundary.
+ *
+ * The "conflict reasons" block (spec 010) goes one step further and drives the
+ * registered MCP tool handlers themselves, so the wire body, hints and the
+ * `failed` audit entry are asserted exactly as a client and an auditor see them.
  */
 
 import {describe, it, expect, vi} from 'vitest';
@@ -26,6 +30,12 @@ import {createSearchAdapter} from '../../src/obsidian/search-adapter';
 import {createNoteDeleteAdapter, createFileDeleteAdapter, createFrontmatterDeleteAdapter, createFolderDeleteAdapter} from '../../src/obsidian/delete-adapter';
 import {createRenameAdapter} from '../../src/obsidian/rename-adapter';
 import {toCoreError} from '../../src/mcp/tool-support';
+import {registerTools} from '../../src/mcp/tools';
+import type {ToolDependencies} from '../../src/mcp/tools';
+import {AuditLogger} from '../../src/core/audit-logger';
+import type {AuditEntry} from '../../src/core/audit-logger';
+import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import type {KadoConfig, CoreError, CoreRenameResult, CoreWriteResult} from '../../src/types/canonical';
 import type {AdapterRegistry, RouteResult} from '../../src/core/operation-router';
 
@@ -1775,5 +1785,296 @@ describe('End-to-end tool call pipeline', () => {
 			expect(parseResult(result).code).toBe('CONFLICT');
 			expect(renameFile).not.toHaveBeenCalled();
 		});
+	});
+});
+
+// ============================================================
+// Spec 010 — conflict reasons end to end through the MCP handlers
+// ============================================================
+
+type ToolHandler = (args: Record<string, unknown>, extra: unknown) => Promise<CallToolResult>;
+
+interface HandlerHarness {
+	call: (tool: string, args: Record<string, unknown>) => Promise<CallToolResult>;
+	audit: AuditEntry[];
+}
+
+/** An audit logger whose NDJSON output is parsed back into entries. */
+function makeCapturingAuditLogger(): {logger: AuditLogger; entries: AuditEntry[]} {
+	const entries: AuditEntry[] = [];
+	const logger = new AuditLogger(
+		{enabled: true, logDirectory: 'logs', logFileName: 'kado-audit.log', maxSizeBytes: 10485760, maxRetainedLogs: 3},
+		{
+			write: async (batched: string) => {
+				for (const line of batched.split('\n')) {
+					if (line.trim()) entries.push(JSON.parse(line) as AuditEntry);
+				}
+			},
+			getSize: async () => 0,
+			exists: async () => false,
+			rename: async () => undefined,
+			remove: async () => undefined,
+			getLogPath: () => 'logs/kado-audit.log',
+		},
+	);
+	return {logger, entries};
+}
+
+/**
+ * Registers the real tool handlers on a capturing server, wired exactly as
+ * main.ts does: real gate chain, router, adapters and getFileMtime over the
+ * mocked vault. `getFileMtime` can be overridden to stage a race in which a
+ * file appears between the guard's check and the adapter's.
+ */
+function makeHandlerHarness(app: App, getFileMtime?: ToolDependencies['getFileMtime']): HandlerHarness {
+	const config = makeTestConfig();
+	const handlers = new Map<string, ToolHandler>();
+	const server = {registerTool: (name: string, _cfg: unknown, handler: ToolHandler) => { handlers.set(name, handler); }};
+	const {logger, entries} = makeCapturingAuditLogger();
+	const deps: ToolDependencies = {
+		configManager: {getConfig: () => config} as unknown as ConfigManager,
+		gates: createDefaultGateChain(),
+		router: createOperationRouter(makeAdapters(app)),
+		getFileMtime: getFileMtime ?? ((path) => app.vault.getFileByPath(path)?.stat.mtime),
+		auditLogger: logger,
+		app: app as never,
+		renameToolEnabled: true,
+	};
+	registerTools(server as unknown as McpServer, deps);
+	const call = async (tool: string, args: Record<string, unknown>): Promise<CallToolResult> => {
+		const handler = handlers.get(tool);
+		if (!handler) throw new Error(`tool not registered: ${tool}`);
+		const result = await handler(args, {authInfo: {token: 'test-key', clientId: 'client', scopes: []}});
+		await logger.flush();
+		return result;
+	};
+	return {call, audit: entries};
+}
+
+/** The hint a re-read resolves (modified-mismatch, modified-required, heading-moved). */
+function readHint(path: string, why: string): Record<string, unknown> {
+	return {do: 'kado-read', with: {operation: 'note', path}, why};
+}
+
+const WHY = {
+	'modified-mismatch': 'The file changed since your last read. Re-read it, then retry with the new "modified" value as expectedModified.',
+	'modified-required': 'Updating an existing file needs the "modified" value from a read. Read it, then retry with that value as expectedModified.',
+	'heading-moved': 'The heading moved since it was indexed. Re-read the note, then retry.',
+	'editor-unsaved': 'The note is open in Obsidian with unsaved changes. Ask the user to save (Cmd/Ctrl+S) or close the note, then retry. Re-reading alone does not resolve this.',
+	'already-exists': 'The target path is already taken. Choose another path, or update the existing file (read it first for expectedModified).',
+} as const;
+
+const PLAN_PATH = 'projects/plan.md';
+const PLAN_BODY = '# Project\n\n## Tasks\nOld task.\n## Notes\nSome notes.';
+
+/** An existing note at PLAN_PATH (mtime 2000) with a clean editor and no cache. */
+function makeAppWithPlan(): {app: App; file: TFile} {
+	const app = makeApp();
+	const file = createMockTFile({path: PLAN_PATH, name: 'plan.md', stat: {ctime: 1000, mtime: 2000, size: PLAN_BODY.length}});
+	vi.mocked(app.vault.getFileByPath).mockImplementation((p: string) => (p === PLAN_PATH ? file : null));
+	vi.mocked(app.vault.cachedRead).mockResolvedValue(PLAN_BODY);
+	return {app, file};
+}
+
+/** Installs a renameFile spy (the App mock has none by default). */
+function stubRenameFile(app: App, impl: () => Promise<void> = async () => undefined): ReturnType<typeof vi.fn> {
+	const renameFile = vi.fn(impl);
+	(app.fileManager as unknown as {renameFile: typeof renameFile}).renameFile = renameFile;
+	return renameFile;
+}
+
+/** True when no vault mutation API was called — the file stayed as it was. */
+function expectVaultUntouched(app: App): void {
+	expect(app.vault.process).not.toHaveBeenCalled();
+	expect(app.vault.modify).not.toHaveBeenCalled();
+	expect(app.vault.create).not.toHaveBeenCalled();
+	expect(app.vault.createBinary).not.toHaveBeenCalled();
+	expect(app.vault.modifyBinary).not.toHaveBeenCalled();
+}
+
+/** Exactly one audit entry, a `failed` one with the given fields and no content. */
+function expectOneFailedEntry(audit: AuditEntry[], fields: Partial<AuditEntry>): void {
+	expect(audit).toHaveLength(1);
+	expect(audit[0]).toMatchObject({decision: 'failed', ...fields});
+	expect(audit[0]).not.toHaveProperty('content');
+}
+
+describe('conflict reasons end to end through the MCP handlers (spec 010)', () => {
+	it('modified-mismatch: a stale expectedModified is refused by the guard', async () => {
+		const {app} = makeAppWithPlan();
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x', expectedModified: 1999});
+
+		expect(result.isError).toBe(true);
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-mismatch',
+			message: 'File was updated in the background. Re-read before retrying.',
+			_hints: [readHint(PLAN_PATH, WHY['modified-mismatch'])],
+		});
+		expectVaultUntouched(app);
+		expectOneFailedEntry(audit, {operation: 'note', path: PLAN_PATH, code: 'CONFLICT', reason: 'modified-mismatch'});
+	});
+
+	it('modified-mismatch: a stale rename is refused and the source stays put', async () => {
+		const {app, file} = makeAppWithPlan();
+		wireVaultTree(app, [file]);
+		const renameFile = stubRenameFile(app);
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-rename', {operation: 'note', source: PLAN_PATH, target: 'projects/final.md', expectedModified: 1999});
+
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-mismatch',
+			message: 'File was updated in the background. Re-read before renaming.',
+			_hints: [readHint(PLAN_PATH, WHY['modified-mismatch'])],
+		});
+		expect(renameFile).not.toHaveBeenCalled();
+		expectOneFailedEntry(audit, {path: PLAN_PATH, query: 'projects/final.md', code: 'CONFLICT', reason: 'modified-mismatch'});
+	});
+
+	it('modified-required: updating an existing note without expectedModified', async () => {
+		const {app} = makeAppWithPlan();
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x'});
+
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-required',
+			message: 'expectedModified is required when updating an existing file. Read the file first to get the current modified timestamp.',
+			_hints: [readHint(PLAN_PATH, WHY['modified-required'])],
+		});
+		expectVaultUntouched(app);
+		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'modified-required'});
+	});
+
+	it('editor-unsaved: a guarded write to a dirty open note gets an advisory hint and a Notice', async () => {
+		const {app, file} = makeAppWithPlan();
+		const view = new MarkdownView();
+		view.file = file;
+		view.data = PLAN_BODY + '\n[user is typing]';
+		vi.mocked(app.workspace.getLeavesOfType).mockReturnValue([{view} as unknown as WorkspaceLeaf] as unknown as never[]);
+		Notice._reset();
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x', expectedModified: 2000});
+
+		const body = parseResult(result);
+		expect(body).toEqual({
+			code: 'CONFLICT',
+			reason: 'editor-unsaved',
+			message: `File ${PLAN_PATH} is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).`,
+			_hints: [{why: WHY['editor-unsaved']}],
+		});
+		expect(body._hints[0].do).toBeUndefined();
+		expect(Notice._instances.length).toBeGreaterThan(0);
+		expectVaultUntouched(app);
+		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'editor-unsaved'});
+	});
+
+	it('heading-moved: a replaceSection on a stale heading cache is refused inside vault.process', async () => {
+		const {app} = makeAppWithPlan();
+		// The cache still puts "## Tasks" on line 2; the fresh file moved it to line 3.
+		const freshBody = '# Project\n\nIntro line.\n## Tasks\nOld task.\n## Notes\nSome notes.';
+		vi.mocked(app.metadataCache.getFileCache).mockReturnValue({
+			headings: [
+				{heading: 'Project', level: 1, position: {start: {line: 0, col: 0, offset: 0}, end: {line: 0, col: 9, offset: 0}}},
+				{heading: 'Tasks', level: 2, position: {start: {line: 2, col: 0, offset: 0}, end: {line: 2, col: 8, offset: 0}}},
+				{heading: 'Notes', level: 2, position: {start: {line: 4, col: 0, offset: 0}, end: {line: 4, col: 8, offset: 0}}},
+			],
+		});
+		let written: string | undefined;
+		vi.mocked(app.vault.process).mockImplementation(async (_f, transform) => {
+			written = transform(freshBody);
+			return written;
+		});
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-write', {
+			operation: 'note', path: PLAN_PATH, content: 'New task.', mode: 'replaceSection', heading: 'Tasks', expectedModified: 2000,
+		});
+
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'heading-moved',
+			message: 'Heading "Tasks" moved since it was indexed. Re-read the note and retry.',
+			_hints: [readHint(PLAN_PATH, WHY['heading-moved'])],
+		});
+		expect(written).toBeUndefined();
+		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'heading-moved'});
+	});
+
+	it('already-exists: a note create loses the race to a file that appeared after the guard', async () => {
+		const {app} = makeAppWithPlan();
+		// The guard saw no file (create allowed); by the time the adapter looks, it exists.
+		const {call, audit} = makeHandlerHarness(app, () => undefined);
+
+		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x'});
+
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'already-exists',
+			message: `Note already exists: ${PLAN_PATH}`,
+			_hints: [{why: WHY['already-exists']}],
+		});
+		expectVaultUntouched(app);
+		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'already-exists'});
+	});
+
+	it('already-exists: a rename onto an occupied target (pre-check)', async () => {
+		const {app, file} = makeAppWithPlan();
+		const occupant = createMockTFile({path: 'projects/final.md', name: 'final.md', stat: {ctime: 1000, mtime: 3000, size: 5}});
+		wireVaultTree(app, [file, occupant]);
+		const renameFile = stubRenameFile(app);
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-rename', {operation: 'note', source: PLAN_PATH, target: 'projects/final.md', expectedModified: 2000});
+
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'already-exists',
+			message: 'Target already exists: projects/final.md',
+			_hints: [{why: WHY['already-exists']}],
+		});
+		expect(renameFile).not.toHaveBeenCalled();
+		expectOneFailedEntry(audit, {path: PLAN_PATH, query: 'projects/final.md', code: 'CONFLICT', reason: 'already-exists'});
+	});
+
+	it('already-exists: a rename whose target is taken while renameFile runs (race backstop)', async () => {
+		const {app, file} = makeAppWithPlan();
+		wireVaultTree(app, [file]);
+		const occupant = createMockTFile({path: 'projects/final.md', name: 'final.md', stat: {ctime: 1000, mtime: 3000, size: 5}});
+		const lookup = vi.mocked(app.vault.getAbstractFileByPath).getMockImplementation()!;
+		let raced = false;
+		vi.mocked(app.vault.getAbstractFileByPath).mockImplementation((p: string) => (raced && p === occupant.path ? occupant : lookup(p)));
+		const renameFile = stubRenameFile(app, async () => { raced = true; throw new Error('Destination file already exists'); });
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-rename', {operation: 'note', source: PLAN_PATH, target: 'projects/final.md', expectedModified: 2000});
+
+		expect(parseResult(result)).toEqual({
+			code: 'CONFLICT',
+			reason: 'already-exists',
+			message: 'Target already exists: projects/final.md',
+			_hints: [{why: WHY['already-exists']}],
+		});
+		expect(renameFile).toHaveBeenCalledTimes(1);
+		expectOneFailedEntry(audit, {path: PLAN_PATH, query: 'projects/final.md', code: 'CONFLICT', reason: 'already-exists'});
+	});
+
+	it('NOT_FOUND: a read of a missing note fails with no reason on the wire or in the audit', async () => {
+		const {app} = makeAppWithPlan();
+		const {call, audit} = makeHandlerHarness(app);
+
+		const result = await call('kado-read', {operation: 'note', path: 'projects/missing.md'});
+
+		const body = parseResult(result);
+		expect(body.code).toBe('NOT_FOUND');
+		expect(body).not.toHaveProperty('reason');
+		expectOneFailedEntry(audit, {operation: 'note', path: 'projects/missing.md', code: 'NOT_FOUND'});
+		expect(audit[0]).not.toHaveProperty('reason');
 	});
 });

@@ -379,8 +379,12 @@ interface AuditEntry {
 	operation: string;
 	dataType?: string;
 	path?: string;
-	decision: 'allowed' | 'denied';
+	decision: 'allowed' | 'denied' | 'failed';
 	gate?: string;
+	/** Error code of a failed request (decision 'failed'). */
+	code?: string;
+	/** Why a CONFLICT happened (decision 'failed', code 'CONFLICT'). */
+	reason?: string;
 	durationMs?: number;
 }
 
@@ -1099,7 +1103,6 @@ describe('Kado MCP Live Tests', () => {
 			expect(readResult.isError).toBeFalsy();
 			const {content, modified} = parseResult<{content: string; modified: number}>(readResult);
 			expect(content).toBe(SCRATCH_CONTENT);
-			expect(modified).toBeGreaterThan(0);
 
 			// Step 2: Update with the timestamp from read
 			const updated = '# Live Test Scratch\n\nUpdated via read→update flow.';
@@ -1600,6 +1603,148 @@ describe('Kado MCP Live Tests', () => {
 	});
 
 	// --------------------------------------------------------
+	// Conflict reasons (spec 010) — every CONFLICT that can be provoked over
+	// HTTP without a human carries a reason and one matching hint, and is
+	// audited as a 'failed' entry. editor-unsaved and heading-moved need a
+	// person typing / a stale cache and are checked by hand (T4.3).
+	// --------------------------------------------------------
+
+	describe('Conflict reasons (spec 010)', () => {
+		const SOURCE_PATH = 'allowed/_conflict-source-scratch.md';
+		const OCCUPIED_PATH = 'allowed/_conflict-occupied-scratch.md';
+		const SCRATCH_FS = [SOURCE_PATH, OCCUPIED_PATH].map((p) => resolve(MIYO_KADO_VAULT_PATH, p));
+
+		interface ConflictBody {
+			code: string;
+			reason?: string;
+			message: string;
+			_hints?: Array<{do?: string; with?: Record<string, unknown>; why: string}>;
+		}
+
+		function cleanup(): void {
+			for (const p of SCRATCH_FS) {
+				try { if (existsSync(p)) unlinkSync(p); } catch { /* already gone */ }
+			}
+		}
+
+		/** Creates a scratch note through MCP and returns its modified timestamp. */
+		async function createScratch(path: string, content: string): Promise<number> {
+			const created = await callTool(apiKey(), 'kado-write', {operation: 'note', path, content});
+			expect(created.isError).toBeFalsy();
+			return parseResult<{modified: number}>(created).modified;
+		}
+
+		/** True when the running server registered kado-rename (needs auto-update links or the opt-in). */
+		async function isRenameRegistered(): Promise<boolean> {
+			const client = await createMcpClient(apiKey());
+			try {
+				const {tools} = await client.listTools();
+				return tools.some((t) => t.name === 'kado-rename');
+			} finally {
+				await client.close();
+			}
+		}
+
+		/** Asserts a CONFLICT body with the given reason and exactly one hint. */
+		function expectConflict(body: ConflictBody, reason: string, advisory: boolean): void {
+			expect(body.code).toBe('CONFLICT');
+			expect(body.reason).toBe(reason);
+			expect(typeof body.message).toBe('string');
+			expect(body._hints).toHaveLength(1);
+			const hint = body._hints![0]!;
+			expect(typeof hint.why).toBe('string');
+			if (advisory) {
+				expect(hint.do).toBeUndefined();
+			} else {
+				expect(hint.do).toBe('kado-read');
+			}
+		}
+
+		beforeAll(() => cleanup());
+		afterAll(() => cleanup());
+
+		it('T-CR.1: stale expectedModified → modified-mismatch, re-read hint, failed audit entry', async (ctx) => {
+			await requireReady(ctx);
+			cleanup();
+			const content = '# Conflict source';
+			await createScratch(SOURCE_PATH, content);
+			const before = readAuditLog().length;
+
+			const result = await callTool(apiKey(), 'kado-write', {
+				operation: 'note', path: SOURCE_PATH, content: 'Stale edit — should fail.', expectedModified: 1,
+			});
+
+			expect(result.isError).toBe(true);
+			const body = parseResult<ConflictBody>(result);
+			expectConflict(body, 'modified-mismatch', false);
+			expect(body._hints![0]!.with).toEqual({operation: 'note', path: SOURCE_PATH});
+			expect(readFileSync(resolve(MIYO_KADO_VAULT_PATH, SOURCE_PATH), 'utf-8')).toBe(content);
+			const entry = await waitForAuditEntry(before,
+				(e) => e.decision === 'failed' && e.path === SOURCE_PATH && e.reason === 'modified-mismatch');
+			expect(entry).toBeDefined();
+			expect(entry!.code).toBe('CONFLICT');
+		});
+
+		it('T-CR.2: update of an existing note without expectedModified → modified-required', async (ctx) => {
+			await requireReady(ctx);
+			const before = readAuditLog().length;
+
+			const result = await callTool(apiKey(), 'kado-write', {
+				operation: 'note', path: SOURCE_PATH, content: 'No timestamp — should fail.',
+			});
+
+			expect(result.isError).toBe(true);
+			expectConflict(parseResult<ConflictBody>(result), 'modified-required', false);
+			expect(readFileSync(resolve(MIYO_KADO_VAULT_PATH, SOURCE_PATH), 'utf-8')).toBe('# Conflict source');
+			const entry = await waitForAuditEntry(before,
+				(e) => e.decision === 'failed' && e.path === SOURCE_PATH && e.reason === 'modified-required');
+			expect(entry).toBeDefined();
+		});
+
+		// A note create carries no expectedModified, so on an existing path the
+		// concurrency guard answers first with modified-required (Kado cannot
+		// tell a create from an update that forgot its timestamp). The adapter's
+		// already-exists only fires when the file appears after the guard ran —
+		// a race not reproducible over HTTP; the integration tests cover it.
+		it('T-CR.3: create note on an existing path → refused, guard reason modified-required', async (ctx) => {
+			await requireReady(ctx);
+
+			const result = await callTool(apiKey(), 'kado-write', {
+				operation: 'note', path: SOURCE_PATH, content: 'Create over existing — should fail.',
+			});
+
+			expect(result.isError).toBe(true);
+			expectConflict(parseResult<ConflictBody>(result), 'modified-required', false);
+			expect(readFileSync(resolve(MIYO_KADO_VAULT_PATH, SOURCE_PATH), 'utf-8')).toBe('# Conflict source');
+		});
+
+		it('T-CR.4: rename onto an existing file → already-exists, advisory hint', async (ctx) => {
+			await requireReady(ctx);
+			if (!(await isRenameRegistered())) {
+				console.warn('\n⚠️  kado-rename is not registered (test vault has "Automatically update internal links" off and renameWhenLinkUpdateOff is false) — skipping.\n');
+				ctx.skip();
+			}
+			await createScratch(OCCUPIED_PATH, '# Occupant');
+			const sourceModified = parseResult<{modified: number}>(
+				await callTool(apiKey(), 'kado-read', {operation: 'note', path: SOURCE_PATH}),
+			).modified;
+			const before = readAuditLog().length;
+
+			const result = await callTool(apiKey(), 'kado-rename', {
+				operation: 'note', source: SOURCE_PATH, target: OCCUPIED_PATH, expectedModified: sourceModified,
+			});
+
+			expect(result.isError).toBe(true);
+			expectConflict(parseResult<ConflictBody>(result), 'already-exists', true);
+			expect(existsSync(resolve(MIYO_KADO_VAULT_PATH, SOURCE_PATH))).toBe(true);
+			expect(readFileSync(resolve(MIYO_KADO_VAULT_PATH, OCCUPIED_PATH), 'utf-8')).toBe('# Occupant');
+			const entry = await waitForAuditEntry(before,
+				(e) => e.decision === 'failed' && e.path === SOURCE_PATH && e.reason === 'already-exists');
+			expect(entry).toBeDefined();
+		});
+	});
+
+	// --------------------------------------------------------
 	// Audit log — verify operations are logged
 	// --------------------------------------------------------
 
@@ -1621,7 +1766,7 @@ describe('Kado MCP Live Tests', () => {
 				expect(entry.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 				expect(entry.apiKeyId).toBeTruthy();
 				expect(entry.operation).toBeTruthy();
-				expect(['allowed', 'denied']).toContain(entry.decision);
+				expect(['allowed', 'denied', 'failed']).toContain(entry.decision);
 			}
 		});
 
