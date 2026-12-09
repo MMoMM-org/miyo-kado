@@ -1524,7 +1524,7 @@ describe('NoteAdapter', () => {
 			await expect(adapter.write(makeWriteRequest({content: 'new', expectedModified: 2000}))).rejects.toMatchObject({
 				code: 'CONFLICT',
 				reason: 'editor-unsaved',
-				message: "File notes/test.md is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).",
+				message: "File notes/test.md is open in the editor with unsaved changes. Save or close it (Obsidian auto-saves about 2 s after the last keystroke), then re-read and retry.",
 			});
 			expect(Notice._instances).toHaveLength(1);
 			expect(Notice._instances[0]!.message).toContain('Kado wanted to modify test');

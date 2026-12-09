@@ -1983,7 +1983,7 @@ All errors are returned as MCP tool results with `isError: true` and a JSON body
 {
   "code": "CONFLICT",
   "reason": "editor-unsaved",
-  "message": "File Projects/doc.md is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).",
+  "message": "File Projects/doc.md is open in the editor with unsaved changes. Save or close it (Obsidian auto-saves about 2 s after the last keystroke), then re-read and retry.",
   "_hints": [
     { "why": "The note is open in Obsidian with unsaved changes. Ask the user to save (Cmd/Ctrl+S) or close the note, then retry. Re-reading alone does not resolve this." }
   ]

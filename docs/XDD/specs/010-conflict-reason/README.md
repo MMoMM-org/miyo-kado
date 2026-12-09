@@ -39,6 +39,7 @@
 | 2026-12-09 | Model tier: hard | Classifier recommended hard (novel_pattern=true: CoreError union; adr_count=4; high_risks=0). Accepted. |
 | 2026-12-09 | Plan written: 4 phases, no parallel tasks | Phases: reasons at source → wire + hints → audited failures → docs/integration/live. Sequential because tasks share handler files and one working tree (parallel implementers race on commits). |
 | 2026-12-09 | Deviation: create on an existing path answers `modified-required`, not `already-exists` | Found in T4.1: the guard cannot tell a create from an update without expectedModified and refuses first. User chose: keep behaviour, document it, widen the modified-required hint with the create intent. PRD F1 criterion split, SDD hint table and AC updated. |
+| 2026-12-09 | Deviation: `editor-unsaved` message reworded | Found in T4.2 review: the frozen message said "Re-read it and retry" while the hint says re-reading alone does not help; both appear in one body. User chose to reword the message to "Save or close it … then re-read and retry". Clients branch on `reason`, not message text. |
 
 ## Context
 
