@@ -317,21 +317,20 @@ async function probeRetryAfter(apiKeyVal: string): Promise<number> {
 }
 
 /**
- * Calls a single Kado tool and closes the client.
+ * Opens a client, runs one request on it and closes it.
  * On 429 (rate-limited): reads Retry-After header and waits accordingly.
  * This is the reference pattern for MCP clients hitting Kado's rate limit.
  */
-async function callTool(
+async function withRateLimitRetry<T>(
 	apiKey: string,
-	toolName: string,
-	args: Record<string, unknown>,
+	request: (client: Client) => Promise<T>,
 	retries = 2,
-): Promise<ToolResult> {
+): Promise<T> {
 	for (let attempt = 0; attempt <= retries; attempt++) {
 		try {
 			const client = await createMcpClient(apiKey);
 			try {
-				return (await client.callTool({name: toolName, arguments: args})) as ToolResult;
+				return await request(client);
 			} finally {
 				await client.close();
 			}
@@ -347,7 +346,21 @@ async function callTool(
 			throw err;
 		}
 	}
-	throw new Error('callTool: exhausted retries — server still returning 429');
+	throw new Error('withRateLimitRetry: exhausted retries — server still returning 429');
+}
+
+/** Calls a single Kado tool on a fresh client, retrying on 429. */
+async function callTool(
+	apiKey: string,
+	toolName: string,
+	args: Record<string, unknown>,
+	retries = 2,
+): Promise<ToolResult> {
+	return withRateLimitRetry(
+		apiKey,
+		async (client) => (await client.callTool({name: toolName, arguments: args})) as ToolResult,
+		retries,
+	);
 }
 
 interface ToolResult {
@@ -1629,31 +1642,59 @@ describe('Kado MCP Live Tests', () => {
 			}
 		}
 
-		/** Creates a scratch note through MCP and returns its modified timestamp. */
-		async function createScratch(path: string, content: string): Promise<number> {
-			const created = await callTool(apiKey(), 'kado-write', {operation: 'note', path, content});
-			expect(created.isError).toBeFalsy();
-			return parseResult<{modified: number}>(created).modified;
+		const PUT_ATTEMPTS = 10;
+		const PUT_RETRY_DELAY_MS = 300;
+
+		/**
+		 * One attempt to make `path` hold `content` through MCP: overwrite it when
+		 * the vault has it, create it when the vault reports NOT_FOUND. Returns the
+		 * modified timestamp, or the failing result when the vault is still catching
+		 * up with an external change (e.g. a disk delete it has not processed yet).
+		 */
+		async function tryPutScratch(path: string, content: string): Promise<number | ToolResult> {
+			const read = await callTool(apiKey(), 'kado-read', {operation: 'note', path});
+			let write: ToolResult;
+			if (!read.isError) {
+				const {modified} = parseResult<{modified: number}>(read);
+				write = await callTool(apiKey(), 'kado-write', {operation: 'note', path, content, expectedModified: modified});
+			} else if (parseResult<{code?: string}>(read).code === 'NOT_FOUND') {
+				write = await callTool(apiKey(), 'kado-write', {operation: 'note', path, content});
+			} else {
+				return read;
+			}
+			return write.isError ? write : parseResult<{modified: number}>(write).modified;
 		}
 
 		/**
-		 * Resets both scratch files and creates SOURCE_PATH with SOURCE_CONTENT,
-		 * so every test can run alone via -t. Returns the source's modified timestamp.
+		 * Makes a scratch note hold `content` regardless of its prior state, without
+		 * relying on Obsidian's file-watcher timing. Retries briefly (bounded) while
+		 * the vault lags behind the disk. Returns the note's modified timestamp.
+		 */
+		async function putScratch(path: string, content: string): Promise<number> {
+			let last: ToolResult | undefined;
+			for (let attempt = 1; attempt <= PUT_ATTEMPTS; attempt++) {
+				const outcome = await tryPutScratch(path, content);
+				if (typeof outcome === 'number') return outcome;
+				last = outcome;
+				await new Promise(r => setTimeout(r, PUT_RETRY_DELAY_MS));
+			}
+			throw new Error(`putScratch(${path}): vault did not settle — last result: ${last?.content[0]?.text ?? 'none'}`);
+		}
+
+		/**
+		 * Sets SOURCE_PATH to SOURCE_CONTENT, so every test can run alone via -t.
+		 * Returns the source's modified timestamp.
 		 */
 		async function ensureSource(): Promise<number> {
-			cleanup();
-			return createScratch(SOURCE_PATH, SOURCE_CONTENT);
+			return putScratch(SOURCE_PATH, SOURCE_CONTENT);
 		}
 
 		/** True when the running server registered kado-rename (needs auto-update links or the opt-in). */
 		async function isRenameRegistered(): Promise<boolean> {
-			const client = await createMcpClient(apiKey());
-			try {
+			return withRateLimitRetry(apiKey(), async (client) => {
 				const {tools} = await client.listTools();
 				return tools.some((t) => t.name === 'kado-rename');
-			} finally {
-				await client.close();
-			}
+			});
 		}
 
 		/** Asserts a CONFLICT body with the given reason and exactly one hint. */
@@ -1736,7 +1777,7 @@ describe('Kado MCP Live Tests', () => {
 				ctx.skip();
 			}
 			const sourceModified = await ensureSource();
-			await createScratch(OCCUPIED_PATH, '# Occupant');
+			await putScratch(OCCUPIED_PATH, '# Occupant');
 			const before = readAuditLog().length;
 
 			const result = await callTool(apiKey(), 'kado-rename', {
