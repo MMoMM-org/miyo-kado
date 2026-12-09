@@ -104,8 +104,8 @@ Live example of allowed / denied / error lines in the console:
 ![Kado per-call debug output in the developer console](../assets/DeveloperConsoleKadoDebugOutput.png)
 
 The `gate` field on denials tells you which permission gate rejected the
-request (one of `authenticate`, `global-scope`, `key-scope`,
-`datatype-permission`, `path-access`). The `code` field on tool-level
+request; the gate names are listed in the
+[audit log field table](how-it-works.md#audit-log) (`gate` row). The `code` field on tool-level
 errors carries the canonical error code (`CONFLICT`, `NOT_FOUND`,
 `VALIDATION_ERROR`, `INTERNAL_ERROR`). On `CONFLICT` the line also carries
 `reason` (`modified-mismatch`, `modified-required`, `editor-unsaved`,

@@ -133,7 +133,7 @@ You can safely tighten Global Security without touching individual keys -- restr
 - **Global is the ceiling.** A key can never grant itself more than global allows.
 - **The list mode is only a rendering/interpretation choice**, not a stored permission. Flipping the toggle never changes the underlying boolean values.
 - **Both layers are always checked**, regardless of their individual modes.
-- **Denials include the gate name in the audit log** (`authenticate`, `global-scope`, `key-scope`, `datatype-permission`, `path-access`).
+- **Denials include the gate name in the audit log** (`gate` field; full list in the [Audit Log](#audit-log) field table).
 - **Default-deny stays default-deny.** If any layer has no matching path in whitelist mode, the request is denied. There is no fallback.
 
 ## Audit Log
@@ -155,7 +155,7 @@ Example lines:
 | `timestamp` | always | ISO 8601 with local timezone offset |
 | `apiKeyId` | always | Truncated key ID of the caller |
 | `operation` | always | The request's `operation` argument. For read, write, delete and rename this is the data type (`note`, `frontmatter`, `dataview-inline-field`, `file`, `tags`, `folder`); for search and graph calls the search/graph operation (`byName`, `listDir`, `backlinks`, ...); `openNotes` for `kado-open-notes` |
-| `dataType` | all but open-notes | Data type the permission check used: `note` / `frontmatter` / `dataview-inline-field` / `file` (search, graph, `tags` and folder operations count as `note`) |
+| `dataType` | all but open-notes | Data type the permission check used: `note` / `frontmatter` / `dataview-inline-field` / `file` (search, graph, `tags` reads and folder deletes count as `note`); for rename the rename data type (`note`, `file` or `folder`) |
 | `path` | when the call has a path | Vault-relative path; for rename the source path |
 | `query` | search, rename, open-notes | Search query; for rename the target path; for open-notes the scope |
 | `decision` | always | `allowed`, `denied` or `failed` |
