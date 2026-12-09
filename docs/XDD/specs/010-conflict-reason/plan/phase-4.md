@@ -29,7 +29,7 @@ phase: 4
 
 Proves the feature end to end and documents the contract clients build against.
 
-- [ ] **T4.1 Integration tests per reason** `[activity: test-strategy]`
+- [x] **T4.1 Integration tests per reason** `[activity: test-strategy]`
 
   1. Prime: `test/integration/tool-roundtrip.test.ts` (CONFLICT L591, dirty editor L1351, rename L1758) `[ref: SDD/Test Examples as Interface Documentation]`
   2. Test: through the real MCP handler and the real guard/adapters (mocked Obsidian only), one scenario per reason asserting the wire body (`code`, `reason`, unchanged `message`), exactly one matching hint, the file unchanged, and the `failed` audit entry; one NOT_FOUND scenario (failed entry without reason); existing CONFLICT tests unchanged in their assertions
@@ -37,7 +37,7 @@ Proves the feature end to end and documents the contract clients build against.
   4. Validate: full validation command green
   5. Success: SDD Acceptance Criteria (Reason, Hint, Audit) all covered end to end `[ref: SDD/Acceptance Criteria]`
 
-- [ ] **T4.2 Documentation** `[activity: documentation]`
+- [x] **T4.2 Documentation** `[activity: documentation]`
 
   1. Prime: `docs/api-reference.md` (L5, L390, L400, L518-528, L608-624, L782-789, L985-1001, L1218, L1956-1972); `docs/how-it-works.md` L139-177; `docs/debug-logging.md` L99-109; `README.md` L39 `[ref: PRD/F4]`
   2. Test: doc review checklist — every reason with cause and recovery in the Error Reference; dirty-editor case listed under CONFLICT; JSON examples show `reason`; audit section describes `failed`, `code`, `reason`, fixes the field table drift (`operation` holds the data type; add `query`, `durationMs`, `permittedCount`, `bodyTouched`, `mode`) and the "every request gets one entry" / L177 statements to match behaviour (pre-chain and rate-limited requests are not recorded); debug-logging mentions `reason`
