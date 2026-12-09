@@ -7,7 +7,7 @@
 - **Test Runner:** Vitest with jsdom environment. Obsidian API mocked via alias in `vitest.config.ts` → `test/__mocks__/obsidian.ts`. Run: `npm test`, `npm run test:watch`, `npm run test:coverage`
 - **Build Output:** Production build (`npm run build`) writes to `build/` directory (main.js + manifest.json + styles.css via esbuild copy-assets plugin). Dev build writes to root `main.js`
 - **Release Automation:** semantic-release on push to main. Config in `.releaserc.json`. Requires Conventional Commits. Plugins: commit-analyzer, changelog, npm (no publish), exec (version-bump.mjs), git, github (uploads build/ assets)
-- **CI Workflows:** `lint.yml` runs build + test + lint on pull requests and pushes to main (being merged into `ci.yml` by the MMoMM baseline). `release.yml` runs build + test + semantic-release on main only
+- **CI Workflows:** `ci.yml` (job `CI`, required check) runs build + typecheck:test + test + lint on Node 24 for every PR and pushes to main. `codeql.yml` (MMoMM baseline copy) runs CodeQL on PRs, main and weekly. `release.yml` runs build + test + semantic-release on main only, in the `release` environment with the release App token
 - **ESLint Ignores:** `claude-docker-home/`, `test/MiYo-Kado/`, `test/__mocks__/`, `test/**/*.test.ts`, `build/` are all globally ignored in eslint.config.mts
 - **@types/node:** Bumped to ^22.0.0 (required by vitest peer dependency)
 
