@@ -866,3 +866,156 @@ describe('audit integration — privacy invariant: no note path in serialized en
 		expect(parsed.path).toBeUndefined();
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Failed after the permission checks — decision 'failed' (spec 010, ADR-3)
+// ---------------------------------------------------------------------------
+
+type FailureCase = {
+	tool: string;
+	args: Record<string, unknown>;
+	path: string;
+};
+
+const WRITE_CASE: FailureCase = {tool: 'kado-write', args: {operation: 'note', path: 'notes/a.md', content: 'body', expectedModified: 1000}, path: 'notes/a.md'};
+const DELETE_CASE: FailureCase = {tool: 'kado-delete', args: {operation: 'note', path: 'notes/a.md', expectedModified: 1000}, path: 'notes/a.md'};
+const RENAME_CASE: FailureCase = {tool: 'kado-rename', args: {operation: 'note', source: 'notes/a.md', target: 'notes/b.md', expectedModified: 1000}, path: 'notes/a.md'};
+const READ_CASE: FailureCase = {tool: 'kado-read', args: {operation: 'note', path: 'notes/a.md'}, path: 'notes/a.md'};
+
+/** Runs one call with the given deps and returns the drained audit entries. */
+async function auditedCall(c: FailureCase, overrides: Partial<ToolDependencies>): Promise<{result: CallToolResult; entries: AuditEntry[]}> {
+	const {logger, entries, drain} = makeAuditLogger();
+	const handler = getHandler(c.tool, makeDeps({auditLogger: logger, ...overrides}));
+	const result = await handler(c.args, makeExtra());
+	await drain();
+	return {result, entries};
+}
+
+describe('audit integration — concurrency guard refusal is audited as failed', () => {
+	it.each([WRITE_CASE, DELETE_CASE, RENAME_CASE])('$tool: stale expectedModified → one failed CONFLICT modified-mismatch entry', async (c) => {
+		const router = vi.fn(async () => makeWriteResult());
+		const {result, entries} = await auditedCall(c, {router, getFileMtime: () => 2000});
+
+		expect(result.isError).toBe(true);
+		expect(router).not.toHaveBeenCalled();
+		expect(entries).toHaveLength(1);
+		expect(firstEntry(entries)).toMatchObject({decision: 'failed', code: 'CONFLICT', reason: 'modified-mismatch', path: c.path});
+	});
+
+	it('kado-write: update of an existing file without expectedModified → one failed CONFLICT modified-required entry', async () => {
+		const c: FailureCase = {tool: 'kado-write', args: {operation: 'note', path: 'notes/a.md', content: 'x'}, path: 'notes/a.md'};
+		const {entries} = await auditedCall(c, {getFileMtime: () => 2000});
+
+		expect(entries).toHaveLength(1);
+		expect(firstEntry(entries)).toMatchObject({decision: 'failed', code: 'CONFLICT', reason: 'modified-required'});
+	});
+});
+
+describe('audit integration — router CoreError is audited as failed', () => {
+	it.each([READ_CASE, WRITE_CASE, DELETE_CASE, RENAME_CASE])('$tool: router returns NOT_FOUND → one failed NOT_FOUND entry', async (c) => {
+		const router = vi.fn(async () => ({code: 'NOT_FOUND', message: 'File not found'}) as CoreError);
+		const {result, entries} = await auditedCall(c, {router, getFileMtime: () => 1000});
+
+		expect(result.isError).toBe(true);
+		expect(entries).toHaveLength(1);
+		expect(firstEntry(entries)).toMatchObject({decision: 'failed', code: 'NOT_FOUND', path: c.path});
+		expect(firstEntry(entries)).not.toHaveProperty('reason');
+	});
+});
+
+describe('audit integration — adapter throw is audited as failed', () => {
+	it.each([
+		{c: WRITE_CASE, thrown: {code: 'CONFLICT', reason: 'editor-unsaved', message: 'open in editor'}, code: 'CONFLICT', reason: 'editor-unsaved'},
+		{c: RENAME_CASE, thrown: {code: 'CONFLICT', reason: 'already-exists', message: 'target exists'}, code: 'CONFLICT', reason: 'already-exists'},
+		{c: DELETE_CASE, thrown: {code: 'NOT_FOUND', message: 'gone'}, code: 'NOT_FOUND', reason: undefined},
+		{c: READ_CASE, thrown: new Error('disk exploded'), code: 'INTERNAL_ERROR', reason: undefined},
+	])('$c.tool: throws → one failed $code entry', async ({c, thrown, code, reason}) => {
+		const router = vi.fn(async () => { throw thrown; });
+		const {result, entries} = await auditedCall(c, {router, getFileMtime: () => 1000});
+
+		expect(result.isError).toBe(true);
+		expect(entries).toHaveLength(1);
+		const entry = firstEntry(entries);
+		expect(entry).toMatchObject({decision: 'failed', code, path: c.path});
+		if (reason) expect(entry.reason).toBe(reason);
+		else expect(entry).not.toHaveProperty('reason');
+	});
+
+	it('a CONFLICT thrown without a reason is audited as INTERNAL_ERROR and the client gets the generic message without hints', async () => {
+		const router = vi.fn(async () => { throw {code: 'CONFLICT', message: 'internal detail'}; });
+		const {result, entries} = await auditedCall(WRITE_CASE, {router, getFileMtime: () => 1000});
+
+		expect(firstEntry(entries)).toMatchObject({decision: 'failed', code: 'INTERNAL_ERROR'});
+		const body = JSON.parse((result.content[0] as {text: string}).text) as Record<string, unknown>;
+		expect(body).toEqual({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+	});
+
+	it('the failed entry is the only entry — no allowed entry is written for a failed call', async () => {
+		const router = vi.fn(async () => { throw {code: 'NOT_FOUND', message: 'gone'}; });
+		const {entries} = await auditedCall(READ_CASE, {router});
+
+		expect(entries.map((e) => e.decision)).toEqual(['failed']);
+	});
+});
+
+describe('audit integration — failures outside the post-gate window are unchanged', () => {
+	it('a permission denial produces one denied entry and no failed entry', async () => {
+		const denyError: CoreError = {code: 'FORBIDDEN', message: 'No access', gate: 'key-scope'};
+		const {entries} = await auditedCall(WRITE_CASE, {gates: [makeDenyGate(denyError)], getFileMtime: () => 2000});
+
+		expect(entries.map((e) => e.decision)).toEqual(['denied']);
+		expect(firstEntry(entries)).not.toHaveProperty('code');
+	});
+
+	it('a missing key produces no entry', async () => {
+		const {logger, entries, drain} = makeAuditLogger();
+		const handler = getHandler('kado-write', makeDeps({auditLogger: logger}));
+
+		await handler(WRITE_CASE.args, {...makeExtra(), authInfo: undefined});
+		await drain();
+
+		expect(entries).toHaveLength(0);
+	});
+
+	it('invalid write arguments produce no entry', async () => {
+		const c: FailureCase = {...WRITE_CASE, args: {...WRITE_CASE.args, expectedModified: 'yesterday'}};
+		const {result, entries} = await auditedCall(c, {});
+
+		expect(result.isError).toBe(true);
+		expect(entries).toHaveLength(0);
+	});
+
+	it('a failure with audit disabled writes nothing', async () => {
+		const write = vi.fn(async () => undefined);
+		const logger = new AuditLogger(
+			{enabled: false, logDirectory: 'logs', logFileName: 'kado-audit.log', maxSizeBytes: 1024, maxRetainedLogs: 3},
+			{write, getSize: vi.fn(async () => 0), exists: vi.fn(async () => false), rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined), getLogPath: vi.fn(() => 'logs/kado-audit.log')},
+		);
+		const router = vi.fn(async () => { throw {code: 'NOT_FOUND', message: 'gone'}; });
+		const handler = getHandler('kado-read', makeDeps({auditLogger: logger, router}));
+
+		await handler(READ_CASE.args, makeExtra());
+		await logger.flush();
+
+		expect(write).not.toHaveBeenCalled();
+	});
+
+	it('a rename TIMEOUT stays audited as denied with gate timeout', async () => {
+		const router = vi.fn(() => new Promise<never>(() => { /* never settles */ }));
+		const app = {
+			vault: {getAbstractFileByPath: vi.fn((p: string) => (p === 'notes/a.md' ? {path: p} : null))},
+			workspace: {activeLeaf: null, getLeavesOfType: () => []},
+		} as unknown as App;
+		const {result, entries} = await auditedCall(RENAME_CASE, {
+			router: router as unknown as ToolDependencies['router'],
+			configManager: makeConfigManager({renameTimeoutMs: 20}),
+			getFileMtime: () => 1000,
+			app,
+		});
+
+		expect(result.isError).toBe(true);
+		expect(entries).toHaveLength(1);
+		expect(firstEntry(entries)).toMatchObject({decision: 'denied', gate: 'timeout'});
+		expect(firstEntry(entries)).not.toHaveProperty('code');
+	});
+});

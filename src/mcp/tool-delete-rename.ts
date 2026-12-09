@@ -19,8 +19,8 @@ import {mapDeleteRequest, mapRenameRequest} from './request-mapper';
 import {evaluateFolderTagAccess, evaluateNoteTagAccess} from './tag-policy';
 import type {Extra, ToolDependencies} from './tool-deps';
 import {kadoDeleteShape, kadoRenameShape, KADO_DELETE_TOOL_DESCRIPTION, KADO_RENAME_TOOL_DESCRIPTION} from './tool-shapes';
-import {isCoreError, extractKeyId, missingAuthError, raceWithTimeout, TIMED_OUT, toCoreError} from './tool-support';
-import {debugFields, logAllowed, logDenied} from './tool-logging';
+import {isCoreError, extractKeyId, failedResponse, missingAuthError, raceWithTimeout, TIMED_OUT, toCoreError} from './tool-support';
+import {logAllowed, logDenied} from './tool-logging';
 
 export function registerDeleteTool(server: McpServer, deps: ToolDependencies): void {
 	server.registerTool('kado-delete', {description: KADO_DELETE_TOOL_DESCRIPTION, inputSchema: kadoDeleteShape}, async (args, extra: Extra): Promise<CallToolResult> => {
@@ -56,8 +56,7 @@ export function registerDeleteTool(server: McpServer, deps: ToolDependencies): v
 		if (request.operation !== 'folder') {
 			const concurrency = validateConcurrency(request, deps.getFileMtime(request.path));
 			if (!concurrency.allowed) {
-				kadoLog('kado-delete error', {...debugFields(keyId, request), code: concurrency.error.code});
-				return mapError(concurrency.error, deriveHints({tool: 'kado-delete', request, error: concurrency.error}));
+				return failedResponse('kado-delete', deps, keyId, request, concurrency.error);
 			}
 		}
 
@@ -65,18 +64,13 @@ export function registerDeleteTool(server: McpServer, deps: ToolDependencies): v
 		try {
 			const result = await deps.router(request);
 			if (isCoreError(result)) {
-				kadoLog('kado-delete error', {...debugFields(keyId, request), code: result.code});
-				return mapError(result, deriveHints({tool: 'kado-delete', request, error: result}));
+				return failedResponse('kado-delete', deps, keyId, request, result);
 			}
 			await logAllowed('kado-delete', deps, keyId, request, startMs);
 			return mapDeleteResult(result as CoreDeleteResult);
 		} catch (err: unknown) {
 			// Adapters throw DeleteAdapterError with a `code` field — propagate it as the canonical error
-			const error = toCoreError(err);
-			kadoLog('kado-delete error', {...debugFields(keyId, request), code: error.code, ...(error.reason ? {reason: error.reason} : {}), err: String(err)});
-			return error.code === 'INTERNAL_ERROR'
-				? mapError(error)
-				: mapError(error, deriveHints({tool: 'kado-delete', request, error}));
+			return failedResponse('kado-delete', deps, keyId, request, toCoreError(err), err);
 		}
 	});
 }
@@ -133,8 +127,7 @@ export function registerRenameTool(server: McpServer, deps: ToolDependencies): v
 		if (request.operation !== 'folder') {
 			const concurrency = validateConcurrency(request, deps.getFileMtime(request.source));
 			if (!concurrency.allowed) {
-				kadoLog('kado-rename error', {key: truncateKeyId(keyId), code: concurrency.error.code});
-				return mapError(concurrency.error, deriveHints({tool: 'kado-rename', request, error: concurrency.error}));
+				return failedResponse('kado-rename', deps, keyId, request, concurrency.error);
 			}
 		}
 
@@ -175,18 +168,13 @@ export function registerRenameTool(server: McpServer, deps: ToolDependencies): v
 			}
 			const result = raced;
 			if (isCoreError(result)) {
-				kadoLog('kado-rename error', {key: truncateKeyId(keyId), code: result.code});
-				return mapError(result, deriveHints({tool: 'kado-rename', request, error: result}));
+				return failedResponse('kado-rename', deps, keyId, request, result);
 			}
 			await logAllowed('kado-rename', deps, keyId, request, startMs);
 			return mapRenameResult(result as CoreRenameResult);
 		} catch (err: unknown) {
 			// RenameAdapterError carries NOT_FOUND (missing source), CONFLICT (target exists) — surface those.
-			const error = toCoreError(err);
-			kadoLog('kado-rename error', {key: truncateKeyId(keyId), code: error.code, ...(error.reason ? {reason: error.reason} : {}), err: String(err)});
-			return error.code === 'INTERNAL_ERROR'
-				? mapError(error)
-				: mapError(error, deriveHints({tool: 'kado-rename', request, error}));
+			return failedResponse('kado-rename', deps, keyId, request, toCoreError(err), err);
 		}
 	});
 }
