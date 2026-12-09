@@ -152,7 +152,7 @@ export function renderGeneralTab(
 			frag.append('While auto-update-links is off, kado-rename is not exposed. Turn on to expose it anyway — renaming works, but each rename prompts a link-update dialog and inbound links update only when you answer it. ');
 			frag.createEl('a', {
 				text: 'Details',
-				href: 'https://github.com/MMoMM-org/miyo-kado/blob/master/docs/api-reference.md#tool-kado-rename',
+				href: 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/api-reference.md#tool-kado-rename',
 				attr: {target: '_blank'},
 			});
 			frag.append('.');
@@ -293,7 +293,7 @@ export function renderGeneralTab(
 		frag.append('Emit debug messages to the developer console (off by default). Requires the developer tools "Verbose" log level — see ');
 		frag.createEl('a', {
 			text: 'Setup guide',
-			href: 'https://github.com/MMoMM-org/miyo-kado/blob/master/docs/debug-logging.md',
+			href: 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/debug-logging.md',
 			attr: {target: '_blank'},
 		});
 		frag.append('.');
