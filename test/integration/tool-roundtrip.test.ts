@@ -1851,18 +1851,32 @@ function makeHandlerHarness(app: App, getFileMtime?: ToolDependencies['getFileMt
 	return {call, audit: entries};
 }
 
-/** The hint a re-read resolves (modified-mismatch, modified-required, heading-moved). */
-function readHint(path: string, why: string): Record<string, unknown> {
-	return {do: 'kado-read', with: {operation: 'note', path}, why};
+/** The action a re-read resolves (modified-mismatch, modified-required, heading-moved). */
+function readAction(path: string): {do: string; with: Record<string, unknown>} {
+	return {do: 'kado-read', with: {operation: 'note', path}};
 }
 
-const WHY = {
-	'modified-mismatch': 'The file changed since your last read. Re-read it, then retry with the new "modified" value as expectedModified.',
-	'modified-required': 'Updating an existing file needs the "modified" value from a read. Read it, then retry with that value as expectedModified.',
-	'heading-moved': 'The heading moved since it was indexed. Re-read the note, then retry.',
-	'editor-unsaved': 'The note is open in Obsidian with unsaved changes. Ask the user to save (Cmd/Ctrl+S) or close the note, then retry. Re-reading alone does not resolve this.',
-	'already-exists': 'The target path is already taken. Choose another path, or update the existing file (read it first for expectedModified).',
-} as const;
+/**
+ * Asserts a CONFLICT body with the given reason and exactly one hint whose
+ * action matches `action` (empty for an advisory hint) and whose `why`
+ * mentions `whyPhrase`. Exact wording is pinned in test/mcp/hints.test.ts,
+ * so copy edits do not break these behaviour tests.
+ */
+function expectConflictBody(
+	body: {code: string; reason: string; message: unknown; _hints: Array<{do?: string; with?: unknown; why: string}>},
+	reason: string,
+	action: {do?: string; with?: Record<string, unknown>},
+	whyPhrase: string,
+): void {
+	expect(body.code).toBe('CONFLICT');
+	expect(body.reason).toBe(reason);
+	expect(typeof body.message).toBe('string');
+	expect(body.message).not.toBe('');
+	expect(body._hints).toHaveLength(1);
+	const hint = body._hints[0]!;
+	expect({do: hint.do, with: hint.with}).toEqual({do: action.do, with: action.with});
+	expect(hint.why).toContain(whyPhrase);
+}
 
 const PLAN_PATH = 'projects/plan.md';
 const PLAN_BODY = '# Project\n\n## Tasks\nOld task.\n## Notes\nSome notes.';
@@ -1883,7 +1897,7 @@ function stubRenameFile(app: App, impl: () => Promise<void> = async () => undefi
 	return renameFile;
 }
 
-/** True when no vault mutation API was called — the file stayed as it was. */
+/** Asserts that no vault mutation API (process, modify, create and their binary variants) was called. */
 function expectVaultUntouched(app: App): void {
 	expect(app.vault.process).not.toHaveBeenCalled();
 	expect(app.vault.modify).not.toHaveBeenCalled();
@@ -1907,12 +1921,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x', expectedModified: 1999});
 
 		expect(result.isError).toBe(true);
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'modified-mismatch',
-			message: 'File was updated in the background. Re-read before retrying.',
-			_hints: [readHint(PLAN_PATH, WHY['modified-mismatch'])],
-		});
+		expectConflictBody(parseResult(result), 'modified-mismatch', readAction(PLAN_PATH), 'changed since your last read');
 		expectVaultUntouched(app);
 		expectOneFailedEntry(audit, {operation: 'note', path: PLAN_PATH, code: 'CONFLICT', reason: 'modified-mismatch'});
 	});
@@ -1925,12 +1934,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 
 		const result = await call('kado-rename', {operation: 'note', source: PLAN_PATH, target: 'projects/final.md', expectedModified: 1999});
 
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'modified-mismatch',
-			message: 'File was updated in the background. Re-read before renaming.',
-			_hints: [readHint(PLAN_PATH, WHY['modified-mismatch'])],
-		});
+		expectConflictBody(parseResult(result), 'modified-mismatch', readAction(PLAN_PATH), 'changed since your last read');
 		expect(renameFile).not.toHaveBeenCalled();
 		expectOneFailedEntry(audit, {path: PLAN_PATH, query: 'projects/final.md', code: 'CONFLICT', reason: 'modified-mismatch'});
 	});
@@ -1941,12 +1945,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 
 		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x'});
 
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'modified-required',
-			message: 'expectedModified is required when updating an existing file. Read the file first to get the current modified timestamp.',
-			_hints: [readHint(PLAN_PATH, WHY['modified-required'])],
-		});
+		expectConflictBody(parseResult(result), 'modified-required', readAction(PLAN_PATH), 'expectedModified');
 		expectVaultUntouched(app);
 		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'modified-required'});
 	});
@@ -1963,13 +1962,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x', expectedModified: 2000});
 
 		const body = parseResult(result);
-		expect(body).toEqual({
-			code: 'CONFLICT',
-			reason: 'editor-unsaved',
-			message: `File ${PLAN_PATH} is open in the editor with unsaved changes. Re-read it and retry — the next read will include the user's latest edits once Obsidian auto-saves (≈2 s after the last keystroke).`,
-			_hints: [{why: WHY['editor-unsaved']}],
-		});
-		expect(body._hints[0].do).toBeUndefined();
+		expectConflictBody(body, 'editor-unsaved', {}, 'unsaved changes');
 		expect(Notice._instances.length).toBeGreaterThan(0);
 		expectVaultUntouched(app);
 		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'editor-unsaved'});
@@ -1997,12 +1990,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 			operation: 'note', path: PLAN_PATH, content: 'New task.', mode: 'replaceSection', heading: 'Tasks', expectedModified: 2000,
 		});
 
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'heading-moved',
-			message: 'Heading "Tasks" moved since it was indexed. Re-read the note and retry.',
-			_hints: [readHint(PLAN_PATH, WHY['heading-moved'])],
-		});
+		expectConflictBody(parseResult(result), 'heading-moved', readAction(PLAN_PATH), 'heading moved');
 		expect(written).toBeUndefined();
 		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'heading-moved'});
 	});
@@ -2014,12 +2002,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 
 		const result = await call('kado-write', {operation: 'note', path: PLAN_PATH, content: 'x'});
 
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'already-exists',
-			message: `Note already exists: ${PLAN_PATH}`,
-			_hints: [{why: WHY['already-exists']}],
-		});
+		expectConflictBody(parseResult(result), 'already-exists', {}, 'already taken');
 		expectVaultUntouched(app);
 		expectOneFailedEntry(audit, {path: PLAN_PATH, code: 'CONFLICT', reason: 'already-exists'});
 	});
@@ -2033,12 +2016,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 
 		const result = await call('kado-rename', {operation: 'note', source: PLAN_PATH, target: 'projects/final.md', expectedModified: 2000});
 
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'already-exists',
-			message: 'Target already exists: projects/final.md',
-			_hints: [{why: WHY['already-exists']}],
-		});
+		expectConflictBody(parseResult(result), 'already-exists', {}, 'already taken');
 		expect(renameFile).not.toHaveBeenCalled();
 		expectOneFailedEntry(audit, {path: PLAN_PATH, query: 'projects/final.md', code: 'CONFLICT', reason: 'already-exists'});
 	});
@@ -2055,12 +2033,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 
 		const result = await call('kado-rename', {operation: 'note', source: PLAN_PATH, target: 'projects/final.md', expectedModified: 2000});
 
-		expect(parseResult(result)).toEqual({
-			code: 'CONFLICT',
-			reason: 'already-exists',
-			message: 'Target already exists: projects/final.md',
-			_hints: [{why: WHY['already-exists']}],
-		});
+		expectConflictBody(parseResult(result), 'already-exists', {}, 'already taken');
 		expect(renameFile).toHaveBeenCalledTimes(1);
 		expectOneFailedEntry(audit, {path: PLAN_PATH, query: 'projects/final.md', code: 'CONFLICT', reason: 'already-exists'});
 	});
