@@ -350,7 +350,7 @@ Callers keep today's debug line: `kadoLog('<tool> error', {...debugFields, code,
 // src/mcp/hints.ts — conflictHint
 modified-mismatch → {do:'kado-read', with:{operation, path}, why:'The file changed since your last read. Re-read it, then retry with the new "modified" value as expectedModified.'}
 heading-moved     → {do:'kado-read', with:{operation, path}, why:'The heading moved since it was indexed. Re-read the note, then retry.'}
-modified-required → {do:'kado-read', with:{operation, path}, why:'Updating an existing file needs the "modified" value from a read. Read it, then retry with that value as expectedModified.'}
+modified-required → {do:'kado-read', with:{operation, path}, why:'Updating an existing file needs the "modified" value from a read. Read it, then retry with that value as expectedModified. If you meant to create a new note, the path is taken — choose another path.'}
 editor-unsaved    → {why:'The note is open in Obsidian with unsaved changes. Ask the user to save (Cmd/Ctrl+S) or close the note, then retry. Re-reading alone does not resolve this.'}
 already-exists    → {why:'The target path is already taken. Choose another path, or update the existing file (read it first for expectedModified).'}
 ```
@@ -504,7 +504,8 @@ N/A.
 - [ ] WHEN an update of an existing file omits `expectedModified`, THE SYSTEM SHALL return CONFLICT with `reason: "modified-required"`.
 - [ ] WHEN a note write in any mode targets a note open in an editor with unsaved changes, THE SYSTEM SHALL return CONFLICT with `reason: "editor-unsaved"` and leave the file unchanged.
 - [ ] WHEN a heading-targeted splice finds the cached heading span stale, THE SYSTEM SHALL return CONFLICT with `reason: "heading-moved"`.
-- [ ] WHEN a note create, binary create or rename targets an occupied path, THE SYSTEM SHALL return CONFLICT with `reason: "already-exists"`.
+- [ ] WHEN a rename targets an occupied path, or a file appears at a create's path after the concurrency check, THE SYSTEM SHALL return CONFLICT with `reason: "already-exists"`.
+- [ ] WHEN a create (write without `expectedModified`) targets an existing path, THE SYSTEM SHALL return CONFLICT with `reason: "modified-required"` and a hint that also names the create intent (deviation 2026-12-09).
 - [ ] THE SYSTEM SHALL serialize non-CONFLICT errors exactly as before (no `reason` key) and keep `code` and `message` on CONFLICT unchanged.
 
 **Hint (PRD Feature 2)**

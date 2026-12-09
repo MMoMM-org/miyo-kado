@@ -94,7 +94,8 @@ Today the audit log records only permission-gate decisions. Any request that pas
   - [ ] Given an existing note, When the client updates it without a "modified" value, Then the response has code `CONFLICT` and reason `modified-required`
   - [ ] Given the target note is open in Obsidian with unsaved edits, When the client writes to it in any note write mode (full or partial), Then the response has code `CONFLICT` and reason `editor-unsaved`, and the note is unchanged
   - [ ] Given a heading-targeted write whose heading moved since it was indexed, When the client writes, Then the response has code `CONFLICT` and reason `heading-moved`
-  - [ ] Given the target path already holds a file, When the client creates a note or file there or renames something onto it, Then the response has code `CONFLICT` and reason `already-exists`
+  - [ ] Given the target path already holds a file, When the client renames something onto it, or the file appears while a create is in progress, Then the response has code `CONFLICT` and reason `already-exists`
+  - [ ] Given the target path already holds a file, When the client sends a create (a write without a "modified" value), Then the response has code `CONFLICT` and reason `modified-required`, because a create and an update without a "modified" value cannot be told apart (deviation 2026-12-09)
   - [ ] Given any of the above, When the client reads only `code` and `message`, Then both are present with the same meaning as before this change
 
 #### Feature 2: Cause-specific next-step hint
@@ -158,6 +159,7 @@ Today the audit log records only permission-gate decisions. Any request that pas
 - Editor shows the same content in a reformatted way (frontmatter re-serialized only) → not a conflict (unchanged behaviour).
 - Frontmatter or inline-field writes on a note open with unsaved edits → not refused with `editor-unsaved` (unchanged behaviour; Obsidian merges these).
 - Rename whose target appears between the check and the move → `CONFLICT` with `already-exists`.
+- Create on a path that already exists → `CONFLICT` with `modified-required` (the request is indistinguishable from an update that omitted the "modified" value); its hint also covers the create intent. `already-exists` for a create only occurs when the file appears after the check.
 
 ## Success Metrics
 
