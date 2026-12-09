@@ -14,15 +14,19 @@ permissions:
 jobs:
     release:
         runs-on: ubuntu-latest
+        # The release App's secrets live in the `release` environment, which
+        # only runs of the default branch may use — a pull request's workflow
+        # run never gets them.
+        environment: release
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
                   persist-credentials: false
 
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 22
+                  node-version: 24
                   cache: npm
 
             - run: npm ci
@@ -40,7 +44,7 @@ jobs:
             # workflows (unlike GITHUB_TOKEN, an app token would).
             - name: Mint release app token
               id: app-token
-              uses: actions/create-github-app-token@v3
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
                   client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
                   private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
