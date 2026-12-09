@@ -1,7 +1,7 @@
 /**
  * Response enrichment — derives optional "_hints" guidance attached to tool
- * responses, telling the calling agent a sensible next step (re-read after a
- * conflict, fetch the next page, read the top hit, continue a truncated read).
+ * responses, telling the calling agent a sensible next step (resolve a conflict
+ * by its reason, fetch the next page, read the top hit, continue a truncated read).
  *
  * Design: every hint is a pure function of the CURRENT request + result/error.
  * There is no cross-call state (the server is stateless per request, so a state
@@ -12,6 +12,7 @@
  */
 
 import type {
+	ConflictReason,
 	CoreRequest,
 	CoreError,
 	CoreSearchResult,
@@ -51,17 +52,29 @@ function operationOf(request: CoreRequest): string | undefined {
 	return 'operation' in request && typeof request.operation === 'string' ? request.operation : undefined;
 }
 
-/** CONFLICT → re-read for a fresh mtime, then retry. */
+/**
+ * Per-reason CONFLICT guidance. `read: true` reasons are fixed by a fresh read
+ * (suggest kado-read); the others are advisory because no tool call resolves
+ * them — for rename the hinted path is the source, so `already-exists` must not
+ * suggest reading it.
+ */
+const CONFLICT_GUIDANCE: Record<ConflictReason, {read: boolean; why: string}> = {
+	'modified-mismatch': {read: true, why: 'The file changed since your last read. Re-read it, then retry with the new "modified" value as expectedModified.'},
+	'heading-moved': {read: true, why: 'The heading moved since it was indexed. Re-read the note, then retry.'},
+	'modified-required': {read: true, why: 'Updating an existing file needs the "modified" value from a read. Read it, then retry with that value as expectedModified.'},
+	'editor-unsaved': {read: false, why: 'The note is open in Obsidian with unsaved changes. Ask the user to save (Cmd/Ctrl+S) or close the note, then retry. Re-reading alone does not resolve this.'},
+	'already-exists': {read: false, why: 'The target path is already taken. Choose another path, or update the existing file (read it first for expectedModified).'},
+};
+
+/** CONFLICT → the next step that resolves its reason (re-read, or advisory only). */
 function conflictHint(ctx: HintContext): Hint | null {
 	if (ctx.error?.code !== 'CONFLICT') return null;
+	const {read, why} = CONFLICT_GUIDANCE[ctx.error.reason];
+	if (!read) return {why};
 	const path = pathOf(ctx.request);
 	if (!path) return null;
 	const operation = operationOf(ctx.request) ?? 'note';
-	return {
-		do: 'kado-read',
-		with: {operation, path},
-		why: 'The file changed since your last read (optimistic-concurrency conflict). Re-read it, then retry with the new "modified" value as expectedModified.',
-	};
+	return {do: 'kado-read', with: {operation, path}, why};
 }
 
 /** FORBIDDEN → advisory only (no internal gate detail leaked). */

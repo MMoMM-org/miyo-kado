@@ -549,3 +549,29 @@ describe('_hints attachment', () => {
 		expect(body._hints).toHaveLength(1);
 	});
 });
+
+describe('mapError() — conflict reason', () => {
+	it('serializes a CONFLICT as code, reason, message, _hints in that key order', () => {
+		const hint = {why: 'save the note'};
+		const result = mapError({code: 'CONFLICT', reason: 'editor-unsaved', message: 'open and dirty'}, [hint]);
+
+		expect(readText(result)).toBe('{"code":"CONFLICT","reason":"editor-unsaved","message":"open and dirty","_hints":[{"why":"save the note"}]}');
+		expect(result.isError).toBe(true);
+	});
+
+	it('serializes a CONFLICT without hints as code, reason, message', () => {
+		const result = mapError({code: 'CONFLICT', reason: 'modified-mismatch', message: 'changed'});
+
+		expect(readText(result)).toBe('{"code":"CONFLICT","reason":"modified-mismatch","message":"changed"}');
+	});
+
+	it('leaves a non-CONFLICT body unchanged with no reason key', () => {
+		const result = mapError({code: 'FORBIDDEN', message: 'Access denied'}, [{why: 'advice'}]);
+
+		expect(readText(result)).toBe('{"code":"FORBIDDEN","message":"Access denied","_hints":[{"why":"advice"}]}');
+	});
+
+	it('leaves a non-CONFLICT body without hints unchanged', () => {
+		expect(readText(mapError({code: 'NOT_FOUND', message: 'gone'}))).toBe('{"code":"NOT_FOUND","message":"gone"}');
+	});
+});
