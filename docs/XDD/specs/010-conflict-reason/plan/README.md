@@ -106,7 +106,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 
 - [x] [Phase 1: Conflict reasons at the source](phase-1.md)
 - [x] [Phase 2: Reason on the wire and matching hints](phase-2.md)
-- [ ] [Phase 3: Audited failures](phase-3.md)
+- [x] [Phase 3: Audited failures](phase-3.md)
 - [ ] [Phase 4: Docs, integration and live validation](phase-4.md)
 
 ---

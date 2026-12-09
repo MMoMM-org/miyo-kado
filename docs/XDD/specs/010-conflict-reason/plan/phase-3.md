@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Audited failures"
-status: pending
+status: completed
 version: "1.0"
 phase: 3
 ---
@@ -28,7 +28,7 @@ phase: 3
 
 Gives the vault owner an audit trail of requests that passed the permission checks and then failed.
 
-- [ ] **T3.1 AuditEntry 'failed' and logFailed** `[activity: backend-api]`
+- [x] **T3.1 AuditEntry 'failed' and logFailed** `[activity: backend-api]`
 
   1. Prime: `src/core/audit-logger.ts` L22-47, L235-240; `src/mcp/tool-logging.ts` (logAllowed L48-100, logDenied L102-139, emitActivity) `[ref: SDD/Data Storage Changes]`
   2. Test (`test/mcp/tool-logging.test.ts` or existing audit tests): failed entry for a plain path request has `decision:'failed'`, `code`, `path`, `operation`, `dataType`, no content fields; CONFLICT adds `reason`; non-CONFLICT has no `reason` key; rename entry uses `path`=source, `query`=target; auditLogger missing or throwing → no throw; onActivity is NOT called; allowed/denied entries unchanged (no `code`/`reason` keys)
@@ -36,7 +36,7 @@ Gives the vault owner an audit trail of requests that passed the permission chec
   4. Validate: tests pass; types check
   5. Success: PRD F3.2, F3.3, F3.5 `[ref: PRD/F3.2, F3.3, F3.5]`
 
-- [ ] **T3.2 Call logFailed at every post-gate failure** `[activity: backend-api]`
+- [x] **T3.2 Call logFailed at every post-gate failure** `[activity: backend-api]`
 
   1. Prime: `src/mcp/tool-read-write.ts` (read router error ~L52, read catch, write guard ~L98, write router error ~L108, write catch); `src/mcp/tool-delete-rename.ts` (delete guard ~L57, delete router error ~L68, delete catch, rename guard ~L137, rename router error ~L181, rename catch; TIMEOUT path untouched) `[ref: SDD/Error Handling]`
   2. Test (handler level, `test/mcp/tools*.test.ts` / roundtrip): for each tool, a guard refusal (where applicable), a router CoreError and an adapter throw each produce exactly one `failed` entry with the right code/reason; permission denial still produces one `denied` entry and no `failed`; audit disabled → no entry; pre-chain failures (no key, invalid write args) → no entry; rename TIMEOUT still `denied`/`timeout`
@@ -44,6 +44,6 @@ Gives the vault owner an audit trail of requests that passed the permission chec
   4. Validate: full validation command green
   5. Success: PRD F3.1, F3.4, F3.6 `[ref: PRD/F3.1, F3.4, F3.6]`
 
-- [ ] **T3.3 Phase Validation** `[activity: validate]`
+- [x] **T3.3 Phase Validation** `[activity: validate]`
 
   - Full validation command green. Commit: `feat(audit): record requests that fail after the permission checks`.
