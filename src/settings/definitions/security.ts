@@ -9,25 +9,16 @@
  * the tree is built, so `security.listMode` is in
  * SECURITY_KEYS_REQUIRING_UPDATE. The path, tag rule and search tag editors
  * are render rows reusing the existing components (ADR-3); they write into the
- * config arrays and save through `persist`: adding or removing an entry
- * rebuilds the tree, editing one only saves, so typing keeps focus.
+ * config arrays through the shared scope-aware builders (scope-lists.ts) with
+ * the unrestricted global scope.
  */
 
-import type {
-	Setting,
-	SettingDefinitionItem,
-	SettingDefinitionList,
-	SettingDefinitionPage,
-	SettingDefinitionRender,
-	SettingGroupItem,
-} from 'obsidian';
+import type {SettingDefinitionItem, SettingDefinitionPage, SettingDefinitionRender} from 'obsidian';
 import type {BindingKey} from '../bindings';
-import {createDefaultPermissions, type SecurityConfig} from '../../types/canonical';
-import {reportSaveFailure, type DefinitionContext} from './context';
+import type {SecurityConfig} from '../../types/canonical';
+import {hosted, type DefinitionContext} from './context';
+import {pathsList, searchTagsList, tagRulesRow, type ListScope} from './scope-lists';
 import {openNotesWording} from '../components/OpenNotesSection';
-import {renderPathEntry, type PathRule} from '../components/PathEntry';
-import {renderTagEntry} from '../components/TagEntry';
-import {renderTagRulesSection} from '../components/TagRulesSection';
 
 type Item = SettingDefinitionItem<BindingKey>;
 
@@ -41,7 +32,6 @@ export const SECURITY_KEYS_REQUIRING_UPDATE: ReadonlySet<BindingKey> = new Set<B
 /** SDD search aliases; pages have no aliases field, so every row carries them. */
 const ALIASES = ['whitelist', 'blacklist', 'paths'];
 const WARNING = 'Blacklist with no rules grants full access';
-const SEARCH_TAGS_DESC = 'Tags that search may filter by. They do not restrict which notes are accessible — use tag rules for that. Allowed tags from the tag rules are included automatically.';
 
 export function buildSecurityPage(ctx: DefinitionContext): SettingDefinitionPage<BindingKey> {
 	return {
@@ -52,11 +42,13 @@ export function buildSecurityPage(ctx: DefinitionContext): SettingDefinitionPage
 			accessModeRow(ctx),
 			warningRow(ctx),
 			openNotesGroup(ctx),
-			pathsList(ctx),
-			tagRulesRow(ctx),
-			searchTagsList(ctx),
+			...scopeLists(ctx, globalScope(ctx)),
 		],
 	};
+}
+
+function scopeLists(ctx: DefinitionContext, scope: ListScope): Item[] {
+	return [pathsList(ctx, scope), tagRulesRow(ctx, scope), searchTagsList(ctx, scope)];
 }
 
 function security(ctx: DefinitionContext): SecurityConfig {
@@ -68,29 +60,9 @@ function isOpenBlacklist(scope: SecurityConfig): boolean {
 	return scope.listMode === 'blacklist' && scope.paths.length === 0 && scope.tags.length === 0;
 }
 
-/** Saves the config (reporting a failure); a structural change then rebuilds the tree. */
-async function persist(ctx: DefinitionContext, structural: boolean): Promise<void> {
-	try {
-		await ctx.host.saveSettings();
-	} catch (error) {
-		reportSaveFailure(ctx, error);
-	}
-	if (structural) ctx.update();
-}
-
-/**
- * Draws a component into its own element under the row, with the row's
- * name/desc hidden (the component labels itself). The cleanup removes both,
- * so a row Obsidian reuses is never drawn twice or left without its info.
- */
-function hosted(setting: Setting, draw: (el: HTMLElement) => void): () => void {
-	setting.infoEl.hidden = true;
-	const el = setting.settingEl.createDiv();
-	draw(el);
-	return () => {
-		el.remove();
-		setting.infoEl.hidden = false;
-	};
+/** The global scope: unbounded matrix, unrestricted pickers, ids without prefix. */
+function globalScope(ctx: DefinitionContext): ListScope {
+	return {read: () => security(ctx), idPrefix: '', aliases: ALIASES};
 }
 
 // ── Access mode / Open notes ──
@@ -126,104 +98,5 @@ function openNotesGroup(ctx: DefinitionContext): Item {
 			{name: 'Active note', desc: wording.active, aliases: ALIASES, control: {type: 'toggle', key: 'security.allowActiveNote'}},
 			{name: 'Other open notes', desc: wording.other, aliases: ALIASES, control: {type: 'toggle', key: 'security.allowOtherNotes'}},
 		],
-	};
-}
-
-// ── Paths ──
-
-function pathsList(ctx: DefinitionContext): SettingDefinitionList<BindingKey> {
-	return {
-		type: 'list',
-		heading: 'Paths',
-		emptyState: 'No paths yet',
-		addItem: {
-			name: 'Add path',
-			action: () => {
-				security(ctx).paths.push({path: '', permissions: createDefaultPermissions()});
-				void persist(ctx, true);
-			},
-		},
-		items: security(ctx).paths.map((_, index) => pathRow(ctx, index)),
-	};
-}
-
-function pathRow(ctx: DefinitionContext, index: number): SettingGroupItem<BindingKey> {
-	return {
-		id: `path-${index}`,
-		name: 'Path',
-		aliases: ALIASES,
-		render: setting => hosted(setting, (el) => {
-			const paths = security(ctx).paths;
-			const stored = paths[index];
-			const rule: PathRule = {path: stored?.path ?? '', permissions: stored?.permissions ?? createDefaultPermissions()};
-			renderPathEntry(el, rule, {
-				app: ctx.app,
-				onChange: () => {
-					paths[index] = {path: rule.path, permissions: rule.permissions};
-					void persist(ctx, false);
-				},
-				onRemove: () => {
-					paths.splice(index, 1);
-					void persist(ctx, true);
-				},
-			});
-		}),
-	};
-}
-
-// ── Tag rules / Search tags ──
-
-function tagRulesRow(ctx: DefinitionContext): SettingDefinitionRender {
-	return {
-		id: 'tag-rules',
-		name: 'Tag rules',
-		aliases: [...ALIASES, 'tags', 'allow', 'deny'],
-		render: setting => hosted(setting, (el) => {
-			renderTagRulesSection(el, security(ctx), {
-				app: ctx.app,
-				onSave: () => void persist(ctx, false),
-				onRedisplay: () => ctx.update(),
-			});
-		}),
-	};
-}
-
-function searchTagsList(ctx: DefinitionContext): SettingDefinitionList<BindingKey> {
-	return {
-		type: 'list',
-		heading: 'Search tags',
-		addItem: {
-			name: 'Add search tag',
-			action: () => {
-				security(ctx).tags.push('');
-				void persist(ctx, true);
-			},
-		},
-		items: [
-			{id: 'search-tags-about', name: 'About search tags', desc: SEARCH_TAGS_DESC, aliases: [...ALIASES, 'tags']},
-			...security(ctx).tags.map((_, index) => searchTagRow(ctx, index)),
-		],
-	};
-}
-
-function searchTagRow(ctx: DefinitionContext, index: number): SettingGroupItem<BindingKey> {
-	return {
-		id: `search-tag-${index}`,
-		name: 'Search tag',
-		aliases: [...ALIASES, 'tags'],
-		render: setting => hosted(setting, (el) => {
-			const tags = security(ctx).tags;
-			renderTagEntry(el, tags[index] ?? '', {
-				app: ctx.app,
-				onChange: (tag) => {
-					tags[index] = tag;
-					void persist(ctx, false);
-				},
-				onRemove: () => {
-					tags.splice(index, 1);
-					void persist(ctx, true);
-				},
-			});
-		}),
 	};
 }

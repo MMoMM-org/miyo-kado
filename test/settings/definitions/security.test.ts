@@ -201,6 +201,18 @@ describe('Global security page — paths', () => {
 		expect(rendered.setting.infoEl.hidden).toBe(false);
 	});
 
+	it('after removing entry 0 of 3 and update(), edits and removes the right path', async () => {
+		security().paths.push({path: 'B/**', permissions: readableNotes()}, {path: 'C/**', permissions: readableNotes()});
+		page = build();
+		click(renderRow(renderById('path-0')).containerEl.querySelector('.kado-remove-btn')!);
+		await flush();
+		page = build();
+		change(renderRow(renderById('path-0')).containerEl.querySelector<HTMLInputElement>('.kado-path-input')!, 'B2/**');
+		click(renderRow(renderById('path-1')).containerEl.querySelector('.kado-remove-btn')!);
+		await flush();
+		expect(security().paths.map(p => p.path)).toEqual(['B2/**']);
+	});
+
 	it('reports a failed save', async () => {
 		fx.host.saveSettings = async () => { throw new Error('disk full'); };
 		const {containerEl} = renderRow(renderById('path-0'));

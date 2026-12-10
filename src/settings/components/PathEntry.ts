@@ -5,7 +5,7 @@
  */
 
 import {Notice, type App} from 'obsidian';
-import type {DataTypePermissions} from '../../types/canonical';
+import type {DataTypePermissions, ListMode} from '../../types/canonical';
 import {validateGlobPattern} from '../../core/glob-match';
 import {renderPermissionMatrix, type PermissionMatrixOptions} from './PermissionMatrix';
 import {VaultFolderModal} from './VaultFolderModal';
@@ -20,6 +20,10 @@ export interface PathEntryOptions {
 	app: App;
 	/** Ceiling permissions from global area (for key-level constraint). */
 	maxPermissions?: DataTypePermissions;
+	/** Folder subtrees the picker may offer (see VaultFolderModal); undefined = whole vault. */
+	restrictToPrefixes?: string[];
+	/** List mode the permission matrix displays; default whitelist. */
+	listMode?: ListMode;
 	/** Called when path or permissions change. */
 	onChange: () => void;
 	/** Called when remove button is clicked. */
@@ -83,13 +87,14 @@ export function renderPathEntry(
 			pathInput.value = path;
 			pathInput.removeClass('kado-input-error');
 			options.onChange();
-		}).open();
+		}, options.restrictToPrefixes).open();
 	});
 
 	// Permission matrix
 	const matrixContainer = row.createDiv({cls: 'kado-path-matrix'});
 	const matrixOptions: PermissionMatrixOptions = {
 		maxPermissions: options.maxPermissions,
+		listMode: options.listMode,
 		onChange: options.onChange,
 	};
 	renderPermissionMatrix(matrixContainer, rule.permissions, matrixOptions);

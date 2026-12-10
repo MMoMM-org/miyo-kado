@@ -8,7 +8,7 @@
  * actions, never snapshots.
  */
 
-import type {App, PluginManifest} from 'obsidian';
+import type {App, PluginManifest, Setting} from 'obsidian';
 import type {SettingsBindings, SettingsHost} from '../bindings';
 import type {KadoConfig} from '../../types/canonical';
 
@@ -49,4 +49,29 @@ const SAVE_FAILED = 'Could not save Kado settings';
 export function reportSaveFailure(ctx: DefinitionContext, error: unknown): void {
 	console.debug('[Kado] settings save failed', error);
 	ctx.notice(SAVE_FAILED);
+}
+
+/** Saves the config (reporting a failure); a structural change then rebuilds the tree. */
+export async function persist(ctx: DefinitionContext, structural: boolean): Promise<void> {
+	try {
+		await ctx.host.saveSettings();
+	} catch (error) {
+		reportSaveFailure(ctx, error);
+	}
+	if (structural) ctx.update();
+}
+
+/**
+ * Draws a component into its own element under a render row, with the row's
+ * name/desc hidden (the component labels itself). The cleanup removes both,
+ * so a row Obsidian reuses is never drawn twice or left without its info.
+ */
+export function hosted(setting: Setting, draw: (el: HTMLElement) => void): () => void {
+	setting.infoEl.hidden = true;
+	const el = setting.settingEl.createDiv();
+	draw(el);
+	return () => {
+		el.remove();
+		setting.infoEl.hidden = false;
+	};
 }

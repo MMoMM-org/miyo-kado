@@ -4,8 +4,10 @@
  *
  * Renders two tag lists — "Only notes tagged" (tagAllow) and "Never notes
  * tagged" (tagDeny) — with the deny-wins / untagged-blocked hint. Edits mutate
- * the passed lists in place and save; only structural changes (add/remove)
- * redisplay, so typing never loses focus.
+ * the lists in place and save; only structural changes (add/remove)
+ * redisplay, so typing never loses focus. Each callback re-reads its list from
+ * `rules` (which may be a live view whose arrays an import replaced) and
+ * ignores an entry that no longer exists.
  */
 
 import type {App} from 'obsidian';
@@ -26,7 +28,7 @@ export interface TagRulesSectionOptions {
 }
 
 interface RuleListSpec {
-	list: string[];
+	key: keyof TagRuleLists;
 	label: string;
 	addText: string;
 	badge: {text: string; title: string};
@@ -42,25 +44,30 @@ export function renderTagRulesSection(parentEl: HTMLElement, rules: TagRuleLists
 	});
 
 	const specs: RuleListSpec[] = [
-		{list: rules.tagAllow, label: 'Only notes tagged', addText: '+ add allowed tag', badge: {text: 'Allow', title: 'A note must carry one of these tags'}},
-		{list: rules.tagDeny, label: 'Never notes tagged', addText: '+ add denied tag', badge: {text: 'Deny', title: 'Notes carrying this tag are denied'}},
+		{key: 'tagAllow', label: 'Only notes tagged', addText: '+ add allowed tag', badge: {text: 'Allow', title: 'A note must carry one of these tags'}},
+		{key: 'tagDeny', label: 'Never notes tagged', addText: '+ add denied tag', badge: {text: 'Deny', title: 'Notes carrying this tag are denied'}},
 	];
-	for (const spec of specs) renderRuleList(containerEl, spec, options);
+	for (const spec of specs) renderRuleList(containerEl, rules, spec, options);
 }
 
-function renderRuleList(containerEl: HTMLElement, spec: RuleListSpec, options: TagRulesSectionOptions): void {
+function renderRuleList(containerEl: HTMLElement, rules: TagRuleLists, spec: RuleListSpec, options: TagRulesSectionOptions): void {
 	containerEl.createDiv({cls: 'kado-tag-rule-label', text: spec.label});
 	const listEl = containerEl.createDiv();
-	for (let i = 0; i < spec.list.length; i++) {
-		renderTagEntry(listEl, spec.list[i] ?? '', {
+	const initial = rules[spec.key];
+	for (let i = 0; i < initial.length; i++) {
+		renderTagEntry(listEl, initial[i] ?? '', {
 			app: options.app,
 			badge: spec.badge,
 			onChange: (newTag) => {
-				spec.list[i] = newTag;
+				const list = rules[spec.key];
+				if (i >= list.length) return;
+				list[i] = newTag;
 				options.onSave();
 			},
 			onRemove: () => {
-				spec.list.splice(i, 1);
+				const list = rules[spec.key];
+				if (i >= list.length) return;
+				list.splice(i, 1);
 				options.onSave();
 				options.onRedisplay();
 			},
@@ -68,7 +75,7 @@ function renderRuleList(containerEl: HTMLElement, spec: RuleListSpec, options: T
 	}
 	const addBtn = containerEl.createEl('button', {cls: 'kado-add-btn', text: spec.addText});
 	addBtn.addEventListener('click', () => {
-		spec.list.push('');
+		rules[spec.key].push('');
 		options.onSave();
 		options.onRedisplay();
 	});
