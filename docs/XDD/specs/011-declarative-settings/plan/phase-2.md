@@ -70,7 +70,7 @@ Builds every part of the new definition tree, one area per task, each fully test
      - key page rows: name (commit on blur/Enter, then `update()`, page id unchanged), secret display + Copy (render, timer cleaned up), Regenerate (ConfirmModal → id changes, ref and page id unchanged), Enabled toggle `key:<ref>.enabled`, access mode, open notes, paths (picker restricted to global prefixes, matrix capped by the global path), tag rules, search tags (limited to global tags), Delete (ConfirmModal → removed, save, status bar sync, `update()`) `[ref: PRD/F4.1–F4.6, F3.5]`
      - no definition `name`/`desc`/`aliases`/`id` contains any key secret `[ref: SDD/Quality Requirements]`
      - a disabled key shows "(disabled)" in the Permission test key dropdown (unchanged)
-  3. Implement: `src/settings/definitions/api-key.ts`; move `ConfirmModal` to `src/settings/components/ConfirmModal.ts`
+  3. Implement: `src/settings/definitions/api-key.ts`; move `ConfirmModal` to `src/settings/components/ConfirmModal.ts` and build its Confirm button with `ButtonComponent.setDestructive()` instead of a plain `<button cls: 'mod-warning'>` (T1.1 review)
   4. Validate: scoped tests, full validation command
   5. Success: defects 1, 2, 3 fixed; key management parity `[ref: SDD/Acceptance Criteria; F4]`
 

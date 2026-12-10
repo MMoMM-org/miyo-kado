@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Foundations"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 1
 ---
@@ -32,7 +32,7 @@ phase: 1
 
 Puts the typings, the test harness, the key identity, the single write path and the icon in place, all DOM-free.
 
-- [ ] **T1.1 Obsidian 1.16 typings and version floor** `[activity: build-tooling]`
+- [x] **T1.1 Obsidian 1.16 typings and version floor** `[activity: build-tooling]`
 
   1. Prime: `package.json` (peerDependency only), `package-lock.json`, `manifest.json`, `versions.json`, `research.md` "Typings bump 1.12.3 → 1.16.0" `[ref: SDD/Constraints; CON-1]`
   2. Test: `npm run build` and `npm run typecheck:test` compile against the new typings; lint reports no new `no-deprecated` warning for `setWarning` (replaced)
@@ -40,7 +40,7 @@ Puts the typings, the test harness, the key identity, the single write path and 
   4. Validate: full validation command green
   5. Success: PRD F1.4 (declared minimum app version) `[ref: PRD/F1.4]`
 
-- [ ] **T1.2 Declarative tab surface in the Obsidian mock** `[activity: test-infrastructure]`
+- [x] **T1.2 Declarative tab surface in the Obsidian mock** `[activity: test-infrastructure]`
 
   1. Prime: `test/__mocks__/obsidian.ts` (Setting ~L197, PluginSettingTab ~L314); 1.16 types for `SettingTab`, `PluginSettingTab`, `SettingPage`, `addIcon`; Hashi `test/__mocks__/obsidian.ts` on `feat/declarative-settings` `[ref: SDD/Architecture Decisions; ADR-6]`
   2. Test: a mock tab exposes `icon`, `update` and `refreshDomState` as spies; default `getControlValue`/`setControlValue` read/write `plugin.settings[key]`; `SettingPage` base class with `containerEl`/`display`/`hide`; `addIcon` exported as a spy; `Setting` exposes `nameEl`/`descEl`/`infoEl`/`controlEl` and `setName`/`setDesc` replace text; existing suites still pass (the old `display()` stays in the mock until T3.2)
