@@ -4,9 +4,14 @@
  * import pipeline (replace -> save -> restart -> status bar -> update -> Notice)
  * lives and is tested on its own. The import swaps the config through
  * `ctx.replaceConfig`, which fixes defect 5 (stale `plugin.settings`).
+ *
+ * Import is a render row with its own button, not an `action` row: Electron
+ * shows the file chooser only inside a user activation, and Obsidian runs
+ * action rows without a usable one, so the picker must open synchronously in
+ * the button's click handler.
  */
 
-import type {SettingDefinitionItem} from 'obsidian';
+import type {ButtonComponent, Setting, SettingDefinitionItem, SettingDefinitionRender} from 'obsidian';
 import type {BindingKey} from '../bindings';
 import {reportSaveFailure, type DefinitionContext} from './context';
 import {ImportConfigModal} from '../components/ImportConfigModal';
@@ -32,13 +37,24 @@ export function backupGroup(ctx: DefinitionContext): Item {
 		heading: 'Backup & restore',
 		items: [
 			{name: 'Export configuration', desc: exportDesc, aliases: ['backup'], action: el => exportConfiguration(ctx, el)},
-			{
-				name: 'Import configuration',
-				desc: 'Restore from an exported file. You choose which sections to apply; nothing changes until you confirm.',
-				aliases: ['restore'],
-				action: () => importConfiguration(ctx),
-			},
+			importRow(ctx),
 		],
+	};
+}
+
+function importRow(ctx: DefinitionContext): SettingDefinitionRender {
+	return {
+		name: 'Import configuration',
+		desc: 'Restore from an exported file. You choose which sections to apply; nothing changes until you confirm.',
+		aliases: ['restore'],
+		render: (setting: Setting) => {
+			let added: ButtonComponent | undefined;
+			setting.addButton((button) => {
+				added = button;
+				button.setButtonText('Import').onClick(() => importConfiguration(ctx));
+			});
+			return () => added?.buttonEl.remove();
+		},
 	};
 }
 
@@ -48,6 +64,7 @@ function exportConfiguration(ctx: DefinitionContext, el: HTMLElement): void {
 	ctx.notice('Configuration exported — the file contains secret keys, keep it safe');
 }
 
+/** Must run synchronously inside the click: the picker needs its user activation. */
 function importConfiguration(ctx: DefinitionContext): void {
 	ctx.files.pickJsonFile((text) => {
 		const parsed = parseImportText(text);

@@ -1,15 +1,17 @@
 /**
  * Tests for the Backup & restore definitions (spec 011, T2.1; PRD F5): the
- * export envelope and the import pipeline including defect 5 (replaceConfig).
+ * export envelope, the Import button (a render row, so the file picker opens
+ * inside the click's user activation) and the import pipeline including
+ * defect 5 (replaceConfig).
  */
 
 import {describe, it, expect, beforeEach, vi} from 'vitest';
-import type {SettingDefinitionAction, SettingDefinitionItem} from 'obsidian';
+import type {SettingDefinitionAction, SettingDefinitionItem, SettingDefinitionRender} from 'obsidian';
 import {Notice} from '../../__mocks__/obsidian';
 import {backupGroup} from '../../../src/settings/definitions/backup';
 import {ImportConfigModal} from '../../../src/settings/components/ImportConfigModal';
 import {exportConfig} from '../../../src/core/config-portability';
-import {getByName} from '../definition-tree';
+import {getByName, isRender, renderRow} from '../definition-tree';
 import {defaultConfig} from '../helpers';
 import {flush, makeContext, type ContextFixture} from './context-fixture';
 
@@ -28,6 +30,43 @@ function actionOf(name: string): SettingDefinitionAction {
 	if (!('action' in item) || typeof item.action !== 'function') throw new Error(`"${name}" is not an action row`);
 	return item as SettingDefinitionAction;
 }
+
+function renderOf(name: string): SettingDefinitionRender {
+	const item = getByName(items, name);
+	if (!isRender(item)) throw new Error(`"${name}" is not a render row`);
+	return item;
+}
+
+function importButton(): HTMLButtonElement {
+	const {containerEl} = renderRow(renderOf('Import configuration'));
+	const button = Array.from(containerEl.querySelectorAll('button')).find(b => b.textContent === 'Import');
+	if (!button) throw new Error('no Import button');
+	return button;
+}
+
+describe('Backup & restore — Import configuration row', () => {
+	it('is a render row with an Import button, not an action (the picker needs the click\'s user activation)', () => {
+		const row = renderOf('Import configuration');
+		expect('action' in row).toBe(false);
+		expect(row.aliases).toEqual(['restore']);
+		expect(row.desc).toBe('Restore from an exported file. You choose which sections to apply; nothing changes until you confirm.');
+		expect(importButton()).toBeDefined();
+	});
+
+	it('opens the file picker synchronously inside the click', () => {
+		const button = importButton();
+		expect(fx.calls).toEqual([]);
+		button.click();
+		expect(fx.calls).toEqual(['pickJsonFile']);
+	});
+
+	it('render returns a cleanup (never the Setting) that removes the button', () => {
+		const {containerEl, cleanup} = renderRow(renderOf('Import configuration'));
+		expect(typeof cleanup).toBe('function');
+		(cleanup as () => void)();
+		expect(containerEl.querySelectorAll('button')).toHaveLength(0);
+	});
+});
 
 describe('Backup & restore — export', () => {
 	it('downloads the config envelope and warns about secrets', () => {
@@ -49,7 +88,7 @@ describe('Backup & restore — import', () => {
 
 	function runImport() {
 		const onOpen = vi.spyOn(ImportConfigModal.prototype, 'onOpen');
-		actionOf('Import configuration').action(document.createElement('div'), 0);
+		importButton().click();
 		const modal = onOpen.mock.contexts[0] as ImportConfigModal | undefined;
 		const button = (text: string) => Array.from(modal?.contentEl.querySelectorAll('button') ?? [])
 			.find(b => b.textContent === text) as HTMLButtonElement;
