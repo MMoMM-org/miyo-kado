@@ -33,7 +33,7 @@ phase: 2
 
 Builds every part of the new definition tree, one area per task, each fully tested against the inventory.
 
-- [ ] **T2.1 Header and general definitions** `[activity: frontend-ui]`
+- [x] **T2.1 Header and general definitions** `[activity: frontend-ui]`
 
   1. Prime: `src/settings/HeaderSection.ts`, `src/settings/tabs/GeneralTab.ts`, `RenameRiskModal`, `ImportConfigModal`, `config-portability`; Hashi `src/settings/rows.ts`/`definitions.ts` `[ref: SDD/User Interface & UX; SDD/Complex Logic]`
   2. Test (RED), on `definitions/header.ts` and `definitions/general.ts`:
