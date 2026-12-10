@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Docs, live validation and release"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -45,6 +45,6 @@ Documents the new settings, proves them in a real Obsidian, and ships.
   4. Validate: results recorded in `live-checklist.md` and the PR description
   5. Success: behaviour confirmed in a real Obsidian `[ref: PRD/F1–F5]`
 
-- [ ] **T4.3 Release and handoff** `[activity: validate]`
+- [x] **T4.3 Release and handoff** `[activity: validate]`
 
   - Full validation command green; open PR with a `feat:` title (minor release); after the release set the Kokoro handoff `status: done` with spec/PR/version and reply in `_outbox/for-kokoro/` if Kokoro asked for confirmation. `[ref: PRD/Success Metrics]`
