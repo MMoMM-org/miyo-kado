@@ -12,6 +12,7 @@ import {z} from 'zod';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {registerTools, filterResultsByScope, computeAllowedTags, computeScopePatterns, kadoSearchShape, kadoReadShape, kadoWriteShape, KADO_SEARCH_TOOL_DESCRIPTION} from '../../src/mcp/tools';
 import type {ToolDependencies} from '../../src/mcp/tools';
+import {KADO_WRITE_TOOL_DESCRIPTION, KADO_DELETE_TOOL_DESCRIPTION, KADO_RENAME_TOOL_DESCRIPTION} from '../../src/mcp/tool-shapes';
 import {createDefaultGateChain} from '../../src/core/permission-chain';
 import {firstText} from '../helpers/mcp-result';
 import type {
@@ -111,11 +112,12 @@ function makeSearchResult(overrides?: Partial<CoreSearchResult>): CoreSearchResu
 }
 
 function makeCoreError(overrides?: Partial<CoreError>): CoreError {
+	// Partial of the CoreError union widens `code`; the caller pairs CONFLICT with a reason.
 	return {
 		code: 'FORBIDDEN',
 		message: 'Access denied',
 		...overrides,
-	};
+	} as CoreError;
 }
 
 function makeReadPermissions() {
@@ -1040,6 +1042,16 @@ describe('kadoSearchShape — depth and description', () => {
 		for (const substring of ['type', 'folder', 'childCount', 'depth', '/', 'VALIDATION_ERROR', 'NOT_FOUND']) {
 			expect(combined, `expected combined description to contain "${substring}"`).toContain(substring);
 		}
+	});
+});
+
+describe('tool descriptions — CONFLICT reason', () => {
+	it.each([
+		['kado-write', KADO_WRITE_TOOL_DESCRIPTION],
+		['kado-delete', KADO_DELETE_TOOL_DESCRIPTION],
+		['kado-rename', KADO_RENAME_TOOL_DESCRIPTION],
+	])('%s description says a CONFLICT carries a reason', (_tool, description) => {
+		expect(description).toMatch(/CONFLICT[^.]*carries a "reason"/);
 	});
 });
 
@@ -2274,7 +2286,7 @@ describe('response hints (_hints)', () => {
 	}
 
 	it('write CONFLICT carries a re-read hint', async () => {
-		const router = vi.fn(async () => ({code: 'CONFLICT', message: 'changed'} as CoreError));
+		const router = vi.fn(async () => ({code: 'CONFLICT', reason: 'modified-mismatch', message: 'changed'} as CoreError));
 		const handler = getHandler('kado-write', makeDeps({router}));
 
 		const result = await handler({operation: 'note', path: 'notes/a.md', content: 'x'}, makeExtra());

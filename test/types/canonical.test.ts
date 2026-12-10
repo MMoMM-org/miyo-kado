@@ -14,6 +14,8 @@ import {
 	isCoreWriteRequest,
 	isCoreSearchRequest,
 	isCoreOpenNotesRequest,
+	isConflictReason,
+	CONFLICT_REASONS,
 	type CoreReadRequest,
 	type CoreWriteRequest,
 	type CoreSearchRequest,
@@ -295,7 +297,9 @@ describe('CoreError shape', () => {
 			'INTERNAL_ERROR',
 		];
 		for (const code of codes) {
-			const err: CoreError = {code, message: 'test error'};
+			const err: CoreError = code === 'CONFLICT'
+				? {code, reason: 'modified-mismatch', message: 'test error'}
+				: {code, message: 'test error'};
 			expect(err.code).toBe(code);
 		}
 	});
@@ -303,6 +307,51 @@ describe('CoreError shape', () => {
 	it('allows optional gate field for FORBIDDEN errors', () => {
 		const err: CoreError = {code: 'FORBIDDEN', message: 'denied', gate: 'GlobalScopeGate'};
 		expect(err.gate).toBe('GlobalScopeGate');
+	});
+});
+
+describe('ConflictReason', () => {
+	it('CONFLICT_REASONS lists exactly the five reasons', () => {
+		expect([...CONFLICT_REASONS]).toEqual([
+			'modified-mismatch',
+			'modified-required',
+			'editor-unsaved',
+			'heading-moved',
+			'already-exists',
+		]);
+	});
+
+	it('isConflictReason accepts every listed reason', () => {
+		for (const reason of CONFLICT_REASONS) {
+			expect(isConflictReason(reason)).toBe(true);
+		}
+	});
+
+	it('isConflictReason rejects unknown strings', () => {
+		expect(isConflictReason('stale')).toBe(false);
+		expect(isConflictReason('')).toBe(false);
+		expect(isConflictReason('MODIFIED-MISMATCH')).toBe(false);
+	});
+
+	it('isConflictReason rejects undefined and non-strings', () => {
+		expect(isConflictReason(undefined)).toBe(false);
+		expect(isConflictReason(null)).toBe(false);
+		expect(isConflictReason(42)).toBe(false);
+		expect(isConflictReason({reason: 'already-exists'})).toBe(false);
+		expect(isConflictReason(['already-exists'])).toBe(false);
+	});
+
+	it('the CoreError type rejects a CONFLICT without reason and a non-CONFLICT with one', () => {
+		// @ts-expect-error — CONFLICT requires a reason (ADR-1)
+		const missing: CoreError = {code: 'CONFLICT', message: 'x'};
+		// @ts-expect-error — only CONFLICT may carry a reason
+		const extra: CoreError = {code: 'NOT_FOUND', reason: 'already-exists', message: 'x'};
+		expect([missing.code, extra.code]).toEqual(['CONFLICT', 'NOT_FOUND']);
+	});
+
+	it('a CONFLICT CoreError carries its reason', () => {
+		const err: CoreError = {code: 'CONFLICT', reason: 'already-exists', message: 'exists'};
+		expect(err.reason).toBe('already-exists');
 	});
 });
 

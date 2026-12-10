@@ -1,12 +1,14 @@
 /**
- * Activity, debug and audit logging for MCP tool calls. Every allowed or
- * denied call goes through logAllowed/logDenied so the status-bar signal, the
- * debug log and the audit log stay consistent. Split out of tools.ts (#135).
+ * Activity, debug and audit logging for MCP tool calls. Every allowed, denied
+ * or failed call goes through logAllowed/logDenied/logFailed so the status-bar
+ * signal, the debug log and the audit log stay consistent. Split out of
+ * tools.ts (#135); logFailed added by spec 010.
  */
 
-import type {CoreRequest, DataType, CoreOpenNotesRequest} from '../types/canonical';
+import type {CoreError, CoreRequest, DataType, CoreOpenNotesRequest} from '../types/canonical';
 import {isCoreSearchRequest, isCoreOpenNotesRequest, isCoreWriteRequest, isCoreRenameRequest, isCoreGraphRequest, isCoreGraphAuditRequest} from '../types/canonical';
 import {createAuditEntry} from '../core/audit-logger';
+import type {AuditEntry} from '../core/audit-logger';
 import {kadoLog, truncateKeyId} from '../core/logger';
 import type {ToolDependencies} from './tool-deps';
 
@@ -45,6 +47,60 @@ function emitActivity(deps: ToolDependencies, tool: string, keyId: string, decis
 	}
 }
 
+/**
+ * Debug-log fields naming the request target. Rename has no single `path`, so
+ * it reports source and target instead of going through debugFields.
+ */
+function debugTarget(keyId: string, request: CoreRequest): Record<string, unknown> {
+	if (!isCoreRenameRequest(request)) return debugFields(keyId, request);
+	return {key: truncateKeyId(keyId), operation: request.operation, source: request.source, target: request.target};
+}
+
+type AuditTarget = Pick<AuditEntry, 'operation' | 'dataType' | 'path' | 'query'>;
+
+/**
+ * Audit fields naming the request target. Rename: path=source, query=target
+ * (auditors derive rename-vs-move from the two folders), dataType=operation.
+ */
+function auditTarget(request: CoreRequest): AuditTarget {
+	if (isCoreRenameRequest(request)) {
+		return {operation: request.operation, dataType: request.operation, path: request.source, query: request.target};
+	}
+	return {
+		operation: String(('operation' in request ? request.operation : 'graph-audit') ?? ''),
+		dataType: extractDataType(request),
+		path: 'path' in request ? request.path : undefined,
+		query: 'query' in request ? request.query : undefined,
+	};
+}
+
+/** Raw thrown value as text for the debug log (may throw on hostile toString). */
+function describeCause(cause: unknown): string {
+	return String(cause);
+}
+
+/** Writes one audit entry when audit logging is configured; never throws. */
+async function writeAudit(deps: ToolDependencies, params: Omit<AuditEntry, 'timestamp'>): Promise<void> {
+	if (!deps.auditLogger) return;
+	try {
+		await deps.auditLogger.log(createAuditEntry(params));
+	} catch {
+		// Audit logging must never crash a tool call — log failure is non-fatal
+	}
+}
+
+/**
+ * Write-mode markers for allowed writes. Partial note write: body is touched,
+ * record the mode. Frontmatter write: body is preserved byte-identical, so
+ * bodyTouched=false. All other ops (full note write, reads): both absent.
+ */
+function writeMarkers(request: CoreRequest): Pick<AuditEntry, 'bodyTouched' | 'mode'> {
+	if (!isCoreWriteRequest(request)) return {};
+	if (request.operation === 'frontmatter') return {bodyTouched: false};
+	if (request.operation === 'note' && request.notePartial !== undefined) return {bodyTouched: true, mode: request.notePartial.mode};
+	return {};
+}
+
 export async function logAllowed(
 	tool: string,
 	deps: ToolDependencies,
@@ -54,49 +110,16 @@ export async function logAllowed(
 	extra?: {permittedCount?: number},
 ): Promise<void> {
 	emitActivity(deps, tool, keyId, 'allowed');
-	const auditLogger = deps.auditLogger;
 	const durationMs = Math.max(1, Math.round(performance.now() - startHrMs));
 	if (isCoreOpenNotesRequest(request as {kind?: unknown})) {
-		kadoLog(`${tool} allowed`, {key: truncateKeyId(keyId), scope: (request as CoreOpenNotesRequest).scope, durationMs});
-		if (!auditLogger) return;
-		try {
-			await auditLogger.log(createAuditEntry({apiKeyId: truncateKeyId(keyId), operation: 'openNotes', query: (request as CoreOpenNotesRequest).scope, decision: 'allowed', durationMs, permittedCount: extra?.permittedCount}));
-		} catch { /* audit logging must never crash a tool call */ }
+		const scope = (request as CoreOpenNotesRequest).scope;
+		kadoLog(`${tool} allowed`, {key: truncateKeyId(keyId), scope, durationMs});
+		await writeAudit(deps, {apiKeyId: truncateKeyId(keyId), operation: 'openNotes', query: scope, decision: 'allowed', durationMs, permittedCount: extra?.permittedCount});
 		return;
 	}
 	const coreReq = request as CoreRequest;
-	if (isCoreRenameRequest(coreReq)) {
-		// Rename has no single `path`/`dataType`, so it bypasses debugFields/extractDataType:
-		// path=source, query=target (auditors derive rename-vs-move from the two folders),
-		// dataType=operation ('note'|'file').
-		kadoLog(`${tool} allowed`, {key: truncateKeyId(keyId), operation: coreReq.operation, source: coreReq.source, target: coreReq.target, durationMs});
-		if (!auditLogger) return;
-		try {
-			await auditLogger.log(createAuditEntry({apiKeyId: truncateKeyId(keyId), operation: coreReq.operation, dataType: coreReq.operation, path: coreReq.source, query: coreReq.target, decision: 'allowed', durationMs}));
-		} catch { /* audit logging must never crash a tool call */ }
-		return;
-	}
-	kadoLog(`${tool} allowed`, {...debugFields(keyId, coreReq), durationMs});
-	if (!auditLogger) return;
-	try {
-		const path = 'path' in coreReq ? (coreReq.path as string) : undefined;
-		const query = 'query' in coreReq ? (coreReq.query as string) : undefined;
-		const operation = String(('operation' in coreReq ? coreReq.operation : 'graph-audit') ?? '');
-		const dataType = extractDataType(coreReq);
-		// Partial note write: body is touched, record the mode for auditors.
-		// Frontmatter write: body is preserved byte-identical, so bodyTouched=false.
-		// All other ops (full note write, reads): leave both fields absent.
-		const isWrite = isCoreWriteRequest(coreReq);
-		const bodyTouched = isWrite && coreReq.operation === 'frontmatter' ? false
-			: isWrite && coreReq.operation === 'note' && coreReq.notePartial !== undefined ? true
-			: undefined;
-		const mode = isWrite && coreReq.operation === 'note' && coreReq.notePartial !== undefined
-			? coreReq.notePartial.mode
-			: undefined;
-		await auditLogger.log(createAuditEntry({apiKeyId: truncateKeyId(keyId), operation, dataType, path, query, decision: 'allowed', durationMs, bodyTouched, mode}));
-	} catch {
-		// Audit logging must never crash a tool call — log failure is non-fatal
-	}
+	kadoLog(`${tool} allowed`, {...debugTarget(keyId, coreReq), durationMs});
+	await writeAudit(deps, {apiKeyId: truncateKeyId(keyId), ...auditTarget(coreReq), decision: 'allowed', durationMs, ...writeMarkers(coreReq)});
 }
 
 export async function logDenied(
@@ -107,33 +130,39 @@ export async function logDenied(
 	gate: string | undefined,
 ): Promise<void> {
 	emitActivity(deps, tool, keyId, 'denied', gate);
-	const auditLogger = deps.auditLogger;
 	if (isCoreOpenNotesRequest(request as {kind?: unknown})) {
-		kadoLog(`${tool} denied`, {key: truncateKeyId(keyId), scope: (request as CoreOpenNotesRequest).scope, gate});
-		if (!auditLogger) return;
-		try {
-			await auditLogger.log(createAuditEntry({apiKeyId: truncateKeyId(keyId), operation: 'openNotes', query: (request as CoreOpenNotesRequest).scope, decision: 'denied', gate}));
-		} catch { /* audit logging must never crash a tool call */ }
+		const scope = (request as CoreOpenNotesRequest).scope;
+		kadoLog(`${tool} denied`, {key: truncateKeyId(keyId), scope, gate});
+		await writeAudit(deps, {apiKeyId: truncateKeyId(keyId), operation: 'openNotes', query: scope, decision: 'denied', gate});
 		return;
 	}
 	const coreReq = request as CoreRequest;
-	if (isCoreRenameRequest(coreReq)) {
-		kadoLog(`${tool} denied`, {key: truncateKeyId(keyId), operation: coreReq.operation, source: coreReq.source, target: coreReq.target, gate});
-		if (!auditLogger) return;
-		try {
-			await auditLogger.log(createAuditEntry({apiKeyId: truncateKeyId(keyId), operation: coreReq.operation, dataType: coreReq.operation, path: coreReq.source, query: coreReq.target, decision: 'denied', gate}));
-		} catch { /* audit logging must never crash a tool call */ }
-		return;
-	}
-	kadoLog(`${tool} denied`, {...debugFields(keyId, coreReq), gate});
-	if (!auditLogger) return;
+	kadoLog(`${tool} denied`, {...debugTarget(keyId, coreReq), gate});
+	await writeAudit(deps, {apiKeyId: truncateKeyId(keyId), ...auditTarget(coreReq), decision: 'denied', gate});
+}
+
+/**
+ * Records a request that passed the permission checks and then failed
+ * (concurrency guard, router CoreError or adapter throw) — spec 010, ADR-3.
+ * Writes the one debug line for the failure (with the raw `cause`, when
+ * given, for diagnosing INTERNAL_ERROR) and a 'failed' audit entry carrying
+ * the code and, on CONFLICT, the reason. Metadata only, no content. Emits no
+ * status-bar activity and never throws.
+ */
+export async function logFailed(
+	tool: string,
+	deps: ToolDependencies,
+	keyId: string,
+	request: CoreRequest,
+	error: CoreError,
+	cause?: unknown,
+): Promise<void> {
+	const reason = error.code === 'CONFLICT' ? {reason: error.reason} : {};
 	try {
-		const path = 'path' in coreReq ? (coreReq.path as string) : undefined;
-		const query = 'query' in coreReq ? (coreReq.query as string) : undefined;
-		const operation = String(('operation' in coreReq ? coreReq.operation : 'graph-audit') ?? '');
-		const dataType = extractDataType(coreReq);
-		await auditLogger.log(createAuditEntry({apiKeyId: truncateKeyId(keyId), operation, dataType, path, query, decision: 'denied', gate}));
+		const err = cause === undefined ? {} : {err: describeCause(cause)};
+		kadoLog(`${tool} error`, {...debugTarget(keyId, request), code: error.code, ...reason, ...err});
 	} catch {
-		// Audit logging must never crash a tool call — log failure is non-fatal
+		// An unprintable cause must not turn the failure into a different one.
 	}
+	await writeAudit(deps, {apiKeyId: truncateKeyId(keyId), ...auditTarget(request), decision: 'failed', code: error.code, ...reason});
 }

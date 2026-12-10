@@ -482,12 +482,38 @@ export type CoreErrorCode =
 	| 'TIMEOUT'
 	| 'INTERNAL_ERROR';
 
-/** Structured error returned by core operations and permission gates. */
-export interface CoreError {
-	code: CoreErrorCode;
+/**
+ * Why a CONFLICT happened (spec 010). A closed set: clients branch on it
+ * instead of parsing the message text.
+ */
+export const CONFLICT_REASONS = [
+	'modified-mismatch', // stale expectedModified (write/delete/rename source), or file gone since read
+	'modified-required', // update of an existing file without expectedModified
+	'editor-unsaved', // target note open in an editor with unsaved changes
+	'heading-moved', // cached heading span stale during a heading splice
+	'already-exists', // create / binary create / rename target path occupied
+] as const;
+
+/** One of the CONFLICT_REASONS values. */
+export type ConflictReason = typeof CONFLICT_REASONS[number];
+
+/** Narrows an unknown value to a known ConflictReason. */
+export function isConflictReason(value: unknown): value is ConflictReason {
+	return typeof value === 'string' && (CONFLICT_REASONS as readonly string[]).includes(value);
+}
+
+interface CoreErrorBase {
 	message: string;
 	gate?: string;
 }
+
+/**
+ * Structured error returned by core operations and permission gates.
+ * A CONFLICT must name its reason; every other code must not carry one.
+ */
+export type CoreError =
+	| (CoreErrorBase & {code: Exclude<CoreErrorCode, 'CONFLICT'>; reason?: never})
+	| (CoreErrorBase & {code: 'CONFLICT'; reason: ConflictReason});
 
 // ============================================================
 // Permission Gate

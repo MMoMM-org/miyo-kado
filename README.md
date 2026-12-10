@@ -18,7 +18,7 @@ Letting an AI assistant talk to your vault sounds great until you realize most i
 
 - **Nothing is exposed by default.** You opt every path and every data type in, explicitly.
 - **Per-key scopes.** Different assistants get different keys with different permissions. Revoke any key independently.
-- **Audit trail.** Every allowed and denied request is logged so you can see exactly what an assistant touched.
+- **Audit trail.** Every allowed and denied request is logged so you can see exactly what an assistant touched; reads, writes, deletes and renames that pass the permission checks and then fail are logged as `failed`.
 - **Local-first.** The MCP server runs inside Obsidian on `127.0.0.1` by default. No cloud, no telemetry, no third party.
 
 If you've ever wanted to say "this assistant can read my project notes but not my journal, and can delete drafts but never touch archived material", Kado is for you. For a deeper look at why AI permissioning matters for PKM workflows -- and why guardrails are not the same as real permissions -- see [Permissioning your AI](docs/permissioning-for-pkm.md).
@@ -37,7 +37,7 @@ If you've ever wanted to say "this assistant can read my project notes but not m
 - **Link-graph navigation** -- `kado-graph` traverses the vault's link structure: `backlinks`, `outgoing`, `neighbors` (1-hop), `related` (2-hop, with the `via` neighbour), and `dangling` (unresolved link targets). Resolved nodes outside the key's scope are silently omitted, so a traversal can never disclose a path the key cannot read
 - **Vault-wide link audit** -- `kado-graph-audit` returns all orphans (notes with no resolved links in or out) and all dead wikilinks across the whole vault in a single call, ACL-filtered and paginated -- the whole-vault counterpart to `kado-graph`, answered from Obsidian's in-memory link index without per-note reads
 - **Self-guiding responses** -- tool responses may carry an optional, additive `_hints` array suggesting the sensible next step (re-read after a `CONFLICT`, fetch the next page when a cursor is present, continue a truncated read). Purely advisory and safe to ignore
-- **Optimistic concurrency** -- timestamp-based conflict detection on writes
+- **Optimistic concurrency** -- timestamp-based conflict detection on writes; every `CONFLICT` names its cause in a `reason` field (stale timestamp, missing `expectedModified`, unsaved editor, moved heading, path taken) with a matching hint, so clients can recover without parsing the message ([conflict reasons](docs/api-reference.md#conflict-reasons))
 - **Rate limiting** -- configurable per-IP throttle (default 20 requests per 5 s; tunable live, `0` disables)
 - **Audit logging** -- NDJSON log with rotation (metadata only, no content)
 - **Permission Test panel** -- a settings tab that dry-runs any key + operation + path against the real permission chain (in memory, no vault access) and shows ALLOWED/DENIED, the deciding gate, and why -- so you can verify a scope before an assistant connects
@@ -83,7 +83,7 @@ Shipped: **Tag rules** (allow-only and deny by tag, [#81](https://github.com/MMo
 ### Editing a note the AI wants access to
 
 - **Edit-while-reading gap.** If you're actively typing in a note and your AI assistant reads it via Kado at the same moment, the assistant may see the version from up to 2 seconds ago -- Obsidian saves your edits to disk on a ~2 second pause. Pause briefly (or press Cmd/Ctrl+S) before asking the AI about your most recent sentence.
-- **Write while the same note is open and dirty.** If an AI tries to write to a note you are currently editing with unsaved keystrokes, Kado refuses the write with a `CONFLICT` error and shows a Notice ("Kado wanted to modify *\<note\>* ..."). Your typing always wins. The AI client sees the same conflict signal used for any concurrent change and is expected to re-read and retry, so once you pause typing (~2 s Obsidian autosave) and it retries, its write is applied on top of your latest edits.
+- **Write while the same note is open and dirty.** If an AI tries to write to a note you are currently editing with unsaved keystrokes, Kado refuses the write with a `CONFLICT` error and shows a Notice ("Kado wanted to modify *\<note\>* ..."). Your typing always wins. The AI client gets a `CONFLICT` with reason `editor-unsaved`: re-reading alone does not help -- the note must be saved (Cmd/Ctrl+S, or Obsidian's autosave about 2 s after your last keystroke) or closed before a retry succeeds, and the write is then applied on top of your latest edits.
 
 ## Quick Start
 

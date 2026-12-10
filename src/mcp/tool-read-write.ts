@@ -6,19 +6,18 @@
 
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
-import type {CoreError, CoreFileResult, CoreWriteResult} from '../types/canonical';
+import type {CoreFileResult, CoreWriteResult} from '../types/canonical';
 import {evaluatePermissions} from '../core/permission-chain';
 import {validateConcurrency} from '../core/concurrency-guard';
 import {resolveTagsReturnScope} from '../core/gates/datatype-permission';
-import {kadoLog} from '../core/logger';
 import {mapFileResult, mapWriteResult, mapError} from './response-mapper';
 import {deriveHints} from './hints';
 import {mapReadRequest, mapWriteRequest} from './request-mapper';
 import {evaluateNoteTagAccess, isNoteCreate} from './tag-policy';
 import type {Extra, ToolDependencies} from './tool-deps';
 import {kadoReadShape, kadoWriteShape, KADO_READ_TOOL_DESCRIPTION, KADO_WRITE_TOOL_DESCRIPTION} from './tool-shapes';
-import {isCoreError, extractKeyId, missingAuthError} from './tool-support';
-import {debugFields, logAllowed, logDenied} from './tool-logging';
+import {isCoreError, extractKeyId, failedResponse, missingAuthError, toCoreError} from './tool-support';
+import {logAllowed, logDenied} from './tool-logging';
 
 export function registerReadTool(server: McpServer, deps: ToolDependencies): void {
 	server.registerTool('kado-read', {description: KADO_READ_TOOL_DESCRIPTION, inputSchema: kadoReadShape}, async (args, extra: Extra): Promise<CallToolResult> => {
@@ -49,8 +48,7 @@ export function registerReadTool(server: McpServer, deps: ToolDependencies): voi
 		try {
 			const result = await deps.router(request);
 			if (isCoreError(result)) {
-				kadoLog('kado-read error', {...debugFields(keyId, request), code: result.code});
-				return mapError(result, deriveHints({tool: 'kado-read', request, error: result}));
+				return failedResponse('kado-read', deps, keyId, request, result);
 			}
 			await logAllowed('kado-read', deps, keyId, request, startMs);
 			const fileResult = result as CoreFileResult;
@@ -59,14 +57,7 @@ export function registerReadTool(server: McpServer, deps: ToolDependencies): voi
 			// Adapters throw *AdapterError with a `code` field (NOT_FOUND,
 			// CONFLICT, VALIDATION_ERROR). Surface those codes so MCP clients
 			// can distinguish missing files from real internal failures.
-			const asError = err as {code?: string; message?: string};
-			const code = (asError.code === 'CONFLICT' || asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR') ? asError.code : 'INTERNAL_ERROR';
-			kadoLog('kado-read error', {...debugFields(keyId, request), code, err: String(err)});
-			if (code !== 'INTERNAL_ERROR') {
-				const error: CoreError = {code: code, message: asError.message ?? String(err)};
-				return mapError(error, deriveHints({tool: 'kado-read', request, error}));
-			}
-			return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+			return failedResponse('kado-read', deps, keyId, request, toCoreError(err), err);
 		}
 	});
 }
@@ -97,16 +88,14 @@ export function registerWriteTool(server: McpServer, deps: ToolDependencies): vo
 
 		const concurrency = validateConcurrency(request, deps.getFileMtime(request.path));
 		if (!concurrency.allowed) {
-			kadoLog('kado-write error', {...debugFields(keyId, request), code: concurrency.error.code});
-			return mapError(concurrency.error, deriveHints({tool: 'kado-write', request, error: concurrency.error}));
+			return failedResponse('kado-write', deps, keyId, request, concurrency.error);
 		}
 
 		const startMs = performance.now();
 		try {
 			const result = await deps.router(request);
 			if (isCoreError(result)) {
-				kadoLog('kado-write error', {...debugFields(keyId, request), code: result.code});
-				return mapError(result, deriveHints({tool: 'kado-write', request, error: result}));
+				return failedResponse('kado-write', deps, keyId, request, result);
 			}
 			await logAllowed('kado-write', deps, keyId, request, startMs);
 			return mapWriteResult(result as CoreWriteResult);
@@ -115,14 +104,7 @@ export function registerWriteTool(server: McpServer, deps: ToolDependencies): vo
 			// `code` field (CONFLICT for open-dirty-editor collision, NOT_FOUND
 			// for missing targets, VALIDATION_ERROR for bad inputs). Surface
 			// those codes so MCP clients can retry correctly.
-			const asError = err as {code?: string; message?: string};
-			const code = (asError.code === 'CONFLICT' || asError.code === 'NOT_FOUND' || asError.code === 'VALIDATION_ERROR') ? asError.code : 'INTERNAL_ERROR';
-			kadoLog('kado-write error', {...debugFields(keyId, request), code, err: String(err)});
-			if (code !== 'INTERNAL_ERROR') {
-				const error: CoreError = {code: code, message: asError.message ?? String(err)};
-				return mapError(error, deriveHints({tool: 'kado-write', request, error}));
-			}
-			return mapError({code: 'INTERNAL_ERROR', message: 'An unexpected error occurred'});
+			return failedResponse('kado-write', deps, keyId, request, toCoreError(err), err);
 		}
 	});
 }

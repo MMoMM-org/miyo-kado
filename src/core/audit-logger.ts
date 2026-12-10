@@ -12,13 +12,17 @@
  * CRITICAL: No imports from `obsidian` or `@modelcontextprotocol/sdk`.
  */
 
-import type {AuditConfig, NoteWriteMode} from '../types/canonical';
+import type {AuditConfig, ConflictReason, CoreErrorCode, NoteWriteMode} from '../types/canonical';
 
 // ============================================================
 // Types
 // ============================================================
 
-/** A single NDJSON audit log entry recording an allowed or denied operation. */
+/**
+ * A single NDJSON audit log entry recording an allowed, denied or failed
+ * operation. 'failed' means the permission checks passed and the request then
+ * failed (concurrency guard, adapter or router error) — spec 010.
+ */
 export interface AuditEntry {
 	/** ISO 8601 timestamp with local timezone offset, e.g. "2026-03-31T14:29:06.365+02:00". */
 	timestamp: string;
@@ -27,8 +31,12 @@ export interface AuditEntry {
 	dataType?: string;
 	path?: string;
 	query?: string;
-	decision: 'allowed' | 'denied';
+	decision: 'allowed' | 'denied' | 'failed';
 	gate?: string;
+	/** Error code of a failed request. Set only when decision is 'failed'. */
+	code?: CoreErrorCode;
+	/** Why a CONFLICT happened. Set only when code is 'CONFLICT'. */
+	reason?: ConflictReason;
 	durationMs?: number;
 	/** Number of permitted items returned (used by open-notes tool). Only set on allowed decisions. */
 	permittedCount?: number;

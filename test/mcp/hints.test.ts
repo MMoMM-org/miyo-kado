@@ -11,7 +11,8 @@
 import {describe, it, expect} from 'vitest';
 import {deriveHints} from '../../src/mcp/hints';
 import {mapReadRequest} from '../../src/mcp/request-mapper';
-import type {CoreRequest, CoreSearchRequest, CoreWriteRequest, CoreReadRequest} from '../../src/types/canonical';
+import {CONFLICT_REASONS} from '../../src/types/canonical';
+import type {CoreRequest, CoreSearchRequest, CoreWriteRequest, CoreReadRequest, CoreRenameRequest, CoreError, ConflictReason} from '../../src/types/canonical';
 
 const writeReq: CoreWriteRequest = {
 	operation: 'note',
@@ -24,11 +25,74 @@ const readReq: CoreReadRequest = {operation: 'note', path: 'notes/a.md'} as Core
 
 describe('deriveHints()', () => {
 	it('suggests re-read + retry on CONFLICT', () => {
-		const hints = deriveHints({tool: 'kado-write', request: writeReq, error: {code: 'CONFLICT', message: 'changed'}});
+		const hints = deriveHints({tool: 'kado-write', request: writeReq, error: {code: 'CONFLICT', reason: 'modified-mismatch', message: 'changed'}});
 		expect(hints).toHaveLength(1);
 		expect(hints[0]!.do).toBe('kado-read');
 		expect(hints[0]!.with).toMatchObject({operation: 'note', path: 'notes/a.md'});
 		expect(hints[0]!.why.toLowerCase()).toContain('expectedmodified');
+	});
+
+	describe('CONFLICT hint per reason', () => {
+		const conflict = (reason: ConflictReason): CoreError => ({code: 'CONFLICT', reason, message: 'conflict'});
+
+		it('modified-mismatch suggests a re-read and retry with the new modified value', () => {
+			const hints = deriveHints({tool: 'kado-write', request: writeReq, error: conflict('modified-mismatch')});
+			expect(hints).toHaveLength(1);
+			expect(hints[0]!.do).toBe('kado-read');
+			expect(hints[0]!.with).toEqual({operation: 'note', path: 'notes/a.md'});
+			expect(hints[0]!.why).toContain('changed since your last read');
+			expect(hints[0]!.why).toContain('expectedModified');
+		});
+
+		it('heading-moved suggests re-reading the note because the heading moved', () => {
+			const hints = deriveHints({tool: 'kado-write', request: writeReq, error: conflict('heading-moved')});
+			expect(hints).toHaveLength(1);
+			expect(hints[0]!.do).toBe('kado-read');
+			expect(hints[0]!.with).toEqual({operation: 'note', path: 'notes/a.md'});
+			expect(hints[0]!.why).toContain('heading moved');
+		});
+
+		it('modified-required suggests reading the file to get expectedModified', () => {
+			const hints = deriveHints({tool: 'kado-write', request: writeReq, error: conflict('modified-required')});
+			expect(hints).toHaveLength(1);
+			expect(hints[0]!.do).toBe('kado-read');
+			expect(hints[0]!.with).toEqual({operation: 'note', path: 'notes/a.md'});
+			expect(hints[0]!.why).toContain('needs the "modified" value');
+			expect(hints[0]!.why).toContain('expectedModified');
+			expect(hints[0]!.why).toContain('choose another path');
+		});
+
+		it('editor-unsaved is advisory: save or close the note, re-reading does not help', () => {
+			const hints = deriveHints({tool: 'kado-write', request: writeReq, error: conflict('editor-unsaved')});
+			expect(hints).toHaveLength(1);
+			expect(hints[0]!.do).toBeUndefined();
+			expect(hints[0]!.with).toBeUndefined();
+			expect(hints[0]!.why).toContain('unsaved changes');
+			expect(hints[0]!.why).toContain('Re-reading alone does not resolve this');
+		});
+
+		it('already-exists is advisory: choose another path or update the existing file', () => {
+			const hints = deriveHints({tool: 'kado-write', request: writeReq, error: conflict('already-exists')});
+			expect(hints).toHaveLength(1);
+			expect(hints[0]!.do).toBeUndefined();
+			expect(hints[0]!.why).toContain('already taken');
+			expect(hints[0]!.why).toContain('Choose another path');
+		});
+
+		it('emits exactly one conflict hint for every reason', () => {
+			for (const reason of CONFLICT_REASONS) {
+				const hints = deriveHints({tool: 'kado-write', request: writeReq, error: conflict(reason)});
+				expect(hints, reason).toHaveLength(1);
+			}
+		});
+
+		it('a rename already-exists does not suggest reading the source', () => {
+			const renameReq = {kind: 'rename', apiKeyId: 'k', operation: 'note', source: 'a.md', target: 'b.md', expectedModified: 1} as CoreRenameRequest;
+			const hints = deriveHints({tool: 'kado-rename', request: renameReq, error: conflict('already-exists')});
+			expect(hints).toHaveLength(1);
+			expect(hints[0]!.do).toBeUndefined();
+			expect(hints[0]!.with).toBeUndefined();
+		});
 	});
 
 	it('emits an advisory (no tool) on FORBIDDEN', () => {

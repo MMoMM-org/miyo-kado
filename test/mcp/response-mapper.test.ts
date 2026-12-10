@@ -75,11 +75,12 @@ function makeSearchResult(overrides?: Partial<CoreSearchResult>): CoreSearchResu
 }
 
 function makeCoreError(overrides?: Partial<CoreError>): CoreError {
+	// Partial of the CoreError union widens `code`; the caller pairs CONFLICT with a reason.
 	return {
 		code: 'NOT_FOUND',
 		message: 'Note not found',
 		...overrides,
-	};
+	} as CoreError;
 }
 
 // ---------------------------------------------------------------------------
@@ -541,10 +542,36 @@ describe('_hints attachment', () => {
 	});
 
 	it('attaches _hints to an error result', () => {
-		const result = mapError(makeCoreError({code: 'CONFLICT'}), [{do: 'kado-read', why: 're-read'}]);
+		const result = mapError(makeCoreError({code: 'CONFLICT', reason: 'modified-mismatch'}), [{do: 'kado-read', why: 're-read'}]);
 		const body = JSON.parse(readText(result)) as {_hints?: unknown[]; code?: string};
 
 		expect(body.code).toBe('CONFLICT');
 		expect(body._hints).toHaveLength(1);
+	});
+});
+
+describe('mapError() — conflict reason', () => {
+	it('serializes a CONFLICT as code, reason, message, _hints in that key order', () => {
+		const hint = {why: 'save the note'};
+		const result = mapError({code: 'CONFLICT', reason: 'editor-unsaved', message: 'open and dirty'}, [hint]);
+
+		expect(readText(result)).toBe('{"code":"CONFLICT","reason":"editor-unsaved","message":"open and dirty","_hints":[{"why":"save the note"}]}');
+		expect(result.isError).toBe(true);
+	});
+
+	it('serializes a CONFLICT without hints as code, reason, message', () => {
+		const result = mapError({code: 'CONFLICT', reason: 'modified-mismatch', message: 'changed'});
+
+		expect(readText(result)).toBe('{"code":"CONFLICT","reason":"modified-mismatch","message":"changed"}');
+	});
+
+	it('leaves a non-CONFLICT body unchanged with no reason key', () => {
+		const result = mapError({code: 'FORBIDDEN', message: 'Access denied'}, [{why: 'advice'}]);
+
+		expect(readText(result)).toBe('{"code":"FORBIDDEN","message":"Access denied","_hints":[{"why":"advice"}]}');
+	});
+
+	it('leaves a non-CONFLICT body without hints unchanged', () => {
+		expect(readText(mapError({code: 'NOT_FOUND', message: 'gone'}))).toBe('{"code":"NOT_FOUND","message":"gone"}');
 	});
 });

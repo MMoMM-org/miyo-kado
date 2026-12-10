@@ -132,10 +132,17 @@ export function mapGraphAuditResult(page: GraphAuditPage, hints?: Hint[]): CallT
 	}, hints));
 }
 
-/** Serializes a CoreError into a JSON CallToolResult with isError set to true. */
+/**
+ * Serializes a CoreError into a JSON CallToolResult with isError set to true.
+ * Key order: code, reason (CONFLICT only), message, _hints. Non-CONFLICT bodies
+ * carry no reason key and are unchanged.
+ */
 export function mapError(error: CoreError, hints?: Hint[]): CallToolResult {
+	const payload: Record<string, unknown> = error.code === 'CONFLICT'
+		? {code: error.code, reason: error.reason, message: error.message}
+		: {code: error.code, message: error.message};
 	return {
-		content: [{type: 'text', text: JSON.stringify(withHints({code: error.code, message: error.message}, hints))}],
+		content: [{type: 'text', text: JSON.stringify(withHints(payload, hints))}],
 		isError: true,
 	};
 }

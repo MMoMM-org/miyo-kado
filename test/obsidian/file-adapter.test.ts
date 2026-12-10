@@ -185,6 +185,7 @@ describe('createFileAdapter() — write() create', () => {
 		const adapter = createFileAdapter(makeApp(vault) as never);
 		await expect(adapter.write(makeWriteRequest({content: btoa('data')}))).rejects.toMatchObject({
 			code: 'CONFLICT',
+			reason: 'already-exists',
 			message: expect.stringContaining('assets/image.png'),
 		});
 		expect(vault.createBinary).not.toHaveBeenCalled();

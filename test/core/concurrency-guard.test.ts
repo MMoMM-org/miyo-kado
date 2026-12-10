@@ -355,3 +355,86 @@ describe('validateConcurrency — regression: full-note write without expectedMo
 		expect(result).toEqual({allowed: true});
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Conflict reasons (spec 010) — real numeric mtimes, real guard
+// ---------------------------------------------------------------------------
+
+describe('validateConcurrency — conflict reasons', () => {
+	const READ_MTIME = 1700000000000;
+	const NEWER_MTIME = 1700000099999;
+
+	function conflictOf(result: ReturnType<typeof validateConcurrency>): {code: string; reason?: string; message: string} {
+		if (result.allowed) throw new Error('expected a refusal');
+		return result.error;
+	}
+
+	it('delete with a stale expectedModified → modified-mismatch, message unchanged', () => {
+		const error = conflictOf(validateConcurrency(makeDeleteRequest(READ_MTIME), NEWER_MTIME));
+		expect(error).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-mismatch',
+			message: 'File was updated in the background. Re-read before deleting.',
+		});
+	});
+
+	it('rename with a stale source expectedModified → modified-mismatch, message unchanged', () => {
+		const error = conflictOf(validateConcurrency(makeRenameRequest(READ_MTIME), NEWER_MTIME));
+		expect(error).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-mismatch',
+			message: 'File was updated in the background. Re-read before renaming.',
+		});
+	});
+
+	it('update of an existing file without expectedModified → modified-required, message unchanged', () => {
+		const error = conflictOf(validateConcurrency(makeWriteRequest(), READ_MTIME));
+		expect(error).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-required',
+			message: 'expectedModified is required when updating an existing file. Read the file first to get the current modified timestamp.',
+		});
+	});
+
+	it('write with a stale expectedModified → modified-mismatch, message unchanged', () => {
+		const error = conflictOf(validateConcurrency(makeWriteRequest({expectedModified: READ_MTIME}), NEWER_MTIME));
+		expect(error).toEqual({
+			code: 'CONFLICT',
+			reason: 'modified-mismatch',
+			message: 'File was updated in the background. Re-read before retrying.',
+		});
+	});
+
+	it('write with expectedModified set but the file gone → modified-mismatch', () => {
+		const error = conflictOf(validateConcurrency(makeWriteRequest({expectedModified: READ_MTIME}), undefined));
+		expect(error.code).toBe('CONFLICT');
+		expect(error.reason).toBe('modified-mismatch');
+	});
+
+	it('stale destructive partial write → modified-mismatch', () => {
+		const request = makePartialWriteRequest({mode: 'replaceSection', heading: '## Summary'}, {expectedModified: READ_MTIME});
+		const error = conflictOf(validateConcurrency(request, NEWER_MTIME));
+		expect(error.code).toBe('CONFLICT');
+		expect(error.reason).toBe('modified-mismatch');
+	});
+
+	it('NaN expectedModified on rename keeps CONFLICT and gets modified-mismatch', () => {
+		const error = conflictOf(validateConcurrency(makeRenameRequest(NaN), READ_MTIME));
+		expect(error.code).toBe('CONFLICT');
+		expect(error.reason).toBe('modified-mismatch');
+	});
+
+	it('NaN expectedModified on delete and write keeps CONFLICT and gets modified-mismatch', () => {
+		const del = conflictOf(validateConcurrency(makeDeleteRequest(NaN), READ_MTIME));
+		const write = conflictOf(validateConcurrency(makeWriteRequest({expectedModified: NaN}), READ_MTIME));
+		expect([del.code, del.reason]).toEqual(['CONFLICT', 'modified-mismatch']);
+		expect([write.code, write.reason]).toEqual(['CONFLICT', 'modified-mismatch']);
+	});
+
+	it('destructive partial write without expectedModified stays VALIDATION_ERROR with no reason', () => {
+		const request = makePartialWriteRequest({mode: 'replaceSection', heading: '## Summary'});
+		const error = conflictOf(validateConcurrency(request, READ_MTIME));
+		expect(error.code).toBe('VALIDATION_ERROR');
+		expect(error.reason).toBeUndefined();
+	});
+});
