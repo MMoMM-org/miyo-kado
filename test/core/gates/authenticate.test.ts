@@ -9,6 +9,7 @@
 import {describe, it, expect} from 'vitest';
 import {authenticateGate} from '../../../src/core/gates/authenticate';
 import type {CoreRequest, KadoConfig, ApiKeyConfig} from '../../../src/types/canonical';
+import {TEST_KEY_REF} from '../../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -17,7 +18,7 @@ import type {CoreRequest, KadoConfig, ApiKeyConfig} from '../../../src/types/can
 function makeApiKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key-id',
-		ref: 'k_testkeyref00',
+		ref: TEST_KEY_REF,
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1700000000000,

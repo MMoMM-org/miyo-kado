@@ -10,7 +10,7 @@
 import {readdirSync, readFileSync, statSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {describe, it, expect} from 'vitest';
+import {describe, it, expect, vi} from 'vitest';
 import {KEY_REF_PATTERN, claimKeyRef, generateKeyRef, isKeyRef} from '../../src/core/key-ref';
 
 const REF_FORMAT = /^k_[0-9a-z]{12}$/;
@@ -31,6 +31,22 @@ describe('generateKeyRef', () => {
 		const taken = new Set(Array.from({length: 50}, () => generateKeyRef()));
 		const ref = generateKeyRef(taken);
 		expect(taken.has(ref)).toBe(false);
+	});
+
+	it('draws again when the first random ref collides with a taken one', () => {
+		// Byte b < 36 decodes to ALPHABET[b]: all-0 bytes → k_000000000000, all-1 → k_111111111111.
+		const fills = [0, 1];
+		const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+			(array as unknown as Uint8Array).fill(fills.shift() ?? 2);
+			return array;
+		});
+		try {
+			const ref = generateKeyRef(new Set(['k_000000000000']));
+			expect(ref).toBe('k_111111111111');
+			expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });
 
@@ -85,6 +101,19 @@ describe('claimKeyRef', () => {
 // auth, gates, audit, MCP tools).
 // ---------------------------------------------------------------------------
 
+/** Property access: `key.ref` or `key['ref']`. */
+const REF_ACCESS = /\.ref\b|\[['"]ref['"]\]/;
+/**
+ * Destructuring: `ref` inside a brace pattern that follows `const`/`let`/`var`
+ * or opens a parameter (`({ref}) =>`, `(a, {ref, label})`). The lookbehind
+ * skips `href`, `prefix` and quoted keys.
+ */
+const REF_DESTRUCTURE = /(?:\b(?:const|let|var)\s*|[(,]\s*)\{[^{}]*(?<![\w.$'"])ref\b[^{}]*\}/;
+
+function readsRef(source: string): boolean {
+	return REF_ACCESS.test(source) || REF_DESTRUCTURE.test(source);
+}
+
 function sourceFiles(path: string): string[] {
 	if (statSync(path).isFile()) return [path];
 	return readdirSync(path).flatMap((entry) => sourceFiles(join(path, entry)));
@@ -100,10 +129,31 @@ describe('ref is not read by auth, gates, audit or MCP tools', () => {
 		join(root, 'core/audit-logger.ts'),
 	];
 
+	it.each([
+		['property access', 'return key.ref;'],
+		['bracket access', "return key['ref'];"],
+		['const destructuring', 'const {ref} = key;'],
+		['multi-line destructuring', 'const {\n\tid,\n\tref,\n} = key;'],
+		['renamed destructuring', 'let {ref: keyRef, ...rest} = key;'],
+		['parameter destructuring', 'const f = ({ref}) => ref;'],
+		['later parameter destructuring', 'function f(a, {id, ref}: ApiKeyConfig) {}'],
+	])('the guard detects %s', (_name, source) => {
+		expect(readsRef(source)).toBe(true);
+	});
+
+	it.each([
+		['href', 'const {href} = url;'],
+		['prefix', 'const {prefix, refresh} = opts;'],
+		['quoted key', "const {'ref-count': n} = stats;"],
+		['plain word', '// the key ref is not read here'],
+	])('the guard ignores %s', (_name, source) => {
+		expect(readsRef(source)).toBe(false);
+	});
+
 	it.each(guarded.flatMap(sourceFiles).map((file) => [file.slice(root.length + 1), file]))(
-		'%s does not access .ref',
+		'%s does not access or destructure ref',
 		(_rel, file) => {
-			expect(readFileSync(file, 'utf8')).not.toMatch(/\.ref\b|\[['"]ref['"]\]/);
+			expect(readsRef(readFileSync(file, 'utf8'))).toBe(false);
 		},
 	);
 });

@@ -25,6 +25,7 @@ import {createDefaultConfig} from '../../src/types/canonical';
 import type {ConfigManager} from '../../src/core/config-manager';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import type {App} from 'obsidian';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -575,7 +576,7 @@ function makeOpenNotesConfig(opts: {
 		apiKeys: [
 			{
 				id: 'kado_test-key',
-				ref: 'k_testkeyref00',
+				ref: TEST_KEY_REF,
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 0,
@@ -749,7 +750,7 @@ describe('audit integration — permittedCount serialized to NDJSON line', () =>
 			},
 			apiKeys: [{
 				id: 'kado_test-key',
-				ref: 'k_testkeyref00',
+				ref: TEST_KEY_REF,
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 0,
@@ -826,7 +827,7 @@ describe('audit integration — privacy invariant: no note path in serialized en
 			},
 			apiKeys: [{
 				id: 'kado_test-key',
-				ref: 'k_testkeyref00',
+				ref: TEST_KEY_REF,
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 0,

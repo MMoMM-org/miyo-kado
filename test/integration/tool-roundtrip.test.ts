@@ -38,6 +38,7 @@ import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import type {KadoConfig, CoreError, CoreRenameResult, CoreWriteResult} from '../../src/types/canonical';
 import type {AdapterRegistry, RouteResult} from '../../src/core/operation-router';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ============================================================
 // Config factory
@@ -76,7 +77,7 @@ function makeTestConfig(): KadoConfig {
 		apiKeys: [
 			{
 				id: 'test-key',
-				ref: 'k_testkeyref00',
+				ref: TEST_KEY_REF,
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 1000,
@@ -853,7 +854,7 @@ describe('End-to-end tool call pipeline', () => {
 				apiKeys: [
 					{
 						id: 'test-key',
-						ref: 'k_testkeyref00',
+						ref: TEST_KEY_REF,
 						label: 'Test Key',
 						enabled: true,
 						createdAt: 1000,

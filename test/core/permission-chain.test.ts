@@ -11,6 +11,7 @@ import {globalScopeGate} from '../../src/core/gates/global-scope';
 import {keyScopeGate} from '../../src/core/gates/key-scope';
 import {createAllPermissions} from '../../src/core/gates/scope-resolver';
 import type {CoreRequest, KadoConfig, PermissionGate, GateResult} from '../../src/types/canonical';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -197,7 +198,7 @@ describe('evaluatePermissions — single key resolution (M6)', () => {
 		config.apiKeys = [
 			{
 				id: 'kado_test-key',
-				ref: 'k_testkeyref00',
+				ref: TEST_KEY_REF,
 				label: 'test',
 				enabled: true,
 				createdAt: 1_700_000_000_000,
@@ -284,7 +285,7 @@ describe('subfolder narrowing — global-scope AND key-scope', () => {
 		cfg.security.paths = [{path: 'Atlas', permissions: createAllPermissions()}];
 		cfg.apiKeys = [{
 			id: 'kado_test-key',
-			ref: 'k_testkeyref00',
+			ref: TEST_KEY_REF,
 			label: 'k',
 			enabled: true,
 			createdAt: 0,

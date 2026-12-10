@@ -727,7 +727,8 @@ export function createDefaultSecurityConfig(): SecurityConfig {
 export function createDefaultApiKeyConfig(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: '',
-		// Placeholder: generateApiKey assigns a real ref, normalizeConfig backfills one.
+		// Placeholder, not a valid ref: callers must assign one (generateApiKey does,
+		// normalizeConfig backfills it on load).
 		ref: '',
 		label: '',
 		enabled: true,

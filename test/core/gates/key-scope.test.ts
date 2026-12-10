@@ -22,6 +22,7 @@ import type {
 	PathPermission,
 } from '../../../src/types/canonical';
 import {createDefaultSecurityConfig} from '../../../src/types/canonical';
+import {TEST_KEY_REF} from '../../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -42,7 +43,7 @@ function makePathPermission(path: string): PathPermission {
 function makeApiKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key',
-		ref: 'k_testkeyref00',
+		ref: TEST_KEY_REF,
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1700000000000,

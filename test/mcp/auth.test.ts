@@ -11,6 +11,7 @@ import type {Request, Response, NextFunction} from 'express';
 import {createAuthMiddleware} from '../../src/mcp/auth';
 import {ConfigManager} from '../../src/core/config-manager';
 import type {KadoConfig} from '../../src/types/canonical';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -53,7 +54,7 @@ function makeNext(): NextFunction {
 
 const ENABLED_KEY = {
 	id: 'kado_valid-key-123',
-	ref: 'k_testkeyref00',
+	ref: TEST_KEY_REF,
 	label: 'Test Key',
 	enabled: true,
 	createdAt: 1700000000000,
@@ -68,7 +69,7 @@ const ENABLED_KEY = {
 
 const DISABLED_KEY = {
 	id: 'kado_disabled-key-456',
-	ref: 'k_testkeyref00',
+	ref: TEST_KEY_REF,
 	label: 'Disabled Key',
 	enabled: false,
 	createdAt: 1700000000000,

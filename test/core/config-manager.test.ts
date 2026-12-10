@@ -10,6 +10,7 @@
 import {describe, it, expect, vi} from 'vitest';
 import {ConfigManager} from '../../src/core/config-manager';
 import type {KadoConfig, ApiKeyConfig, PathPermission} from '../../src/types/canonical';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -107,7 +108,7 @@ describe('ConfigManager.load()', () => {
 	it('preserves stored apiKeys array through merge', async () => {
 		const storedKey: ApiKeyConfig = {
 			id: 'kado_abc-def',
-			ref: 'k_testkeyref00',
+			ref: TEST_KEY_REF,
 			label: 'Test Key',
 			enabled: true,
 			createdAt: 1700000000000,
@@ -332,7 +333,7 @@ describe('ConfigManager.load() migration: "/" → "**"', () => {
 	it('migrates path "/" in API key paths to "**"', async () => {
 		const storedKey: ApiKeyConfig = {
 			id: 'kado_abc-migration',
-			ref: 'k_testkeyref00',
+			ref: TEST_KEY_REF,
 			label: 'Migration Key',
 			enabled: true,
 			createdAt: 1700000000000,
@@ -457,7 +458,7 @@ describe('ConfigManager.load() migration: open-notes flags', () => {
 	it('preserves allowActiveNote=true and allowOtherNotes=true on API keys when already set', async () => {
 		const storedKey: ApiKeyConfig = {
 			id: 'kado_flags-preserve',
-			ref: 'k_testkeyref00',
+			ref: TEST_KEY_REF,
 			label: 'Flags Preserve',
 			enabled: true,
 			createdAt: 1700000000000,
