@@ -3,8 +3,11 @@
 Settings are in **Settings > MiYo Kado** (the 門 icon in the settings sidebar). Requires Obsidian 1.14 or newer. The page shows, from top to bottom:
 
 - the server **Status** and the **Enable** toggle,
-- the sections **Server**, **API keys**, **Rename**, **Audit logging**, **Developer** and **Backup & restore**,
-- the sub-pages **Global security** and **Permission test**.
+- the sections **Server** and **Rename**,
+- the **Global security** sub-page,
+- the **API keys** section,
+- the **Permission test** sub-page,
+- the sections **Audit logging**, **Developer** and **Backup & restore**.
 
 Each key in the **API keys** section opens its own sub-page. Sub-pages open inside the settings window; go back to return to the main page.
 
@@ -50,9 +53,11 @@ The **API keys** section is described in [API key management](#api-key-managemen
   <img src="../assets/settings-global-security.png" alt="MiYo Kado Global security sub-page" width="560" />
 </p>
 
-Open the **Global security** sub-page at the bottom of Kado's settings. The global security scope defines what is **eligible** for access across all API keys. No key can exceed these boundaries. The page holds **Access mode**, the **Open notes** toggles, **Paths**, **Tag rules** and **Search tags**; in blacklist mode with no rules it shows the warning "Blacklist with no rules grants full access".
+Open the **Global security** sub-page below the **Rename** section of Kado's settings. The global security scope defines what is **eligible** for access across all API keys. No key can exceed these boundaries. The page holds **Access mode**, the **Open notes** toggles, **Paths**, **Tag rules** and **Search tags**; in blacklist mode with no rules it shows the warning "Blacklist with no rules grants full access".
 
 ### Access Mode
+
+**Access mode** is a dropdown with two options:
 
 - **Whitelist** (default): only listed paths are accessible. Nothing else exists to API keys.
 - **Blacklist**: everything is accessible except listed paths.
@@ -207,7 +212,7 @@ The key ID (`kado_…`) **is** the token, and Kado stores it in plaintext in `.o
 
 Each key has:
 
-- **Access mode** -- independent whitelist/blacklist, intersected with global scope
+- **Access mode** -- a **Whitelist** / **Blacklist** dropdown, independent of the global mode, intersected with global scope
 - **Paths** -- each with their own CRUD permissions per data type. **+ add path** opens a folder browser (Obsidian's native fuzzy picker) limited to folders *within* the global scope: pick a whole global path or any subfolder of one to narrow the key for least-privilege access (e.g. global `Atlas` → key `Atlas/202 Notes`). Just pick the folder -- no need to type `/**`; a folder name already covers everything inside it. A narrowed path's permissions are still capped by its parent global path, so unavailable CRUD cells appear greyed out. When a key has both a broad path and a narrower one inside it, the **most specific entry wins** for the paths it covers -- so a key can have broad access with a tighter island (e.g. `allowed` full CRUD but `allowed/sub` read-only).
 - **Tag rules** -- *Only notes tagged* / *Never notes tagged* for this key, evaluated in addition to the global tag rules (see [Tag rules](#tag-rules))
 - **Search tags** -- subset of global search tags, controls which tags the key can search by
@@ -220,7 +225,7 @@ Click **Regenerate** in the **Regenerate key** row to replace the secret. You st
 
 ### Deleting a Key
 
-Click **Delete key** in the **Delete API key** row of the **Danger zone**. This cannot be undone.
+Click **Delete key** in the **Delete API key** row of the **Danger zone** and confirm. This cannot be undone. Afterwards Kado's settings reopen at the main page.
 
 ## Permission test
 
@@ -231,7 +236,7 @@ Click **Delete key** in the **Delete API key** row of the **Danger zone**. This 
   <img src="../assets/settings-permission-test-denied.png" alt="MiYo Kado Permission test sub-page showing a DENIED result with the deciding gate and reason" width="560" />
 </p>
 
-Configuring whitelists, blacklists, and per-datatype CRUD flags across a global scope and each key's scope is easy to get subtly wrong. The **Permission test** sub-page (at the bottom of Kado's settings) lets you check the outcome before an assistant ever connects — it runs the *same* permission chain the live tools use, purely in memory. Nothing is read from or written to the vault.
+Configuring whitelists, blacklists, and per-datatype CRUD flags across a global scope and each key's scope is easy to get subtly wrong. The **Permission test** sub-page (below the **API keys** section of Kado's settings) lets you check the outcome before an assistant ever connects — it runs the *same* permission chain the live tools use, purely in memory. Nothing is read from or written to the vault.
 
 Pick:
 
@@ -264,7 +269,7 @@ The **Backup & restore** section of Kado's settings is for moving your whole con
 
 ### Import
 
-**Import configuration** opens a file picker, validates the file, then shows a chooser so you restore exactly what you want:
+Click **Import** in the **Import configuration** row: it opens a file picker, validates the file, then shows a chooser so you restore exactly what you want:
 
 <p align="center">
   <img src="../assets/settings-import-dialogue.png" alt="MiYo Kado import dialog with per-section toggles for general settings, global security, and each API key" width="480" />

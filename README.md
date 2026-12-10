@@ -113,7 +113,7 @@ Requires **Obsidian 1.14 or newer**.
 
 ## Screenshots
 
-> **TODO (#137):** the settings screenshots below show the old tab layout. Kado's settings are now one page with sections (Server, API keys, Rename, Audit logging, Developer, Backup & restore) and sub-pages (one per API key, Global security, Permission test); see the [Configuration Guide](docs/configuration.md).
+> **TODO (#137):** the settings screenshots below show the old tab layout. Kado's settings are now one page -- Server, Rename, the Global security sub-page, API keys (one sub-page per key), the Permission test sub-page, Audit logging, Developer, Backup & restore; see the [Configuration Guide](docs/configuration.md).
 
 **General settings** -- server status, port, audit logging, and backup & restore.
 

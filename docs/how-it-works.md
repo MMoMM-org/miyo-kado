@@ -85,7 +85,7 @@ Because global and keys each have an independent whitelist/blacklist toggle, the
 
 ## Whitelist / Blacklist Mode Flip
 
-Flipping the Access Mode toggle **does not change any permission values**. It only changes how the same config is *interpreted*. This means you can flip the toggle without losing your configuration.
+Switching the **Access mode** dropdown between Whitelist and Blacklist **does not change any permission values**. It only changes how the same config is *interpreted*. This means you can switch the mode without losing your configuration.
 
 Same config, two interpretations:
 

@@ -36,7 +36,7 @@ New notes the agent creates must contain `#Work` (in frontmatter `tags` or inlin
 
 A typical configuration with two paths -- `allowed/**` has nearly full access, `maybe-allowed/**` is read-only across all data types:
 
-**Access Mode:** `Whitelist` -- *Only listed paths and tags are accessible. Everything else is blocked.*
+**Access Mode:** `Whitelist: only listed paths and tags` -- everything else is blocked.
 
 **Paths:**
 
