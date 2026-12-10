@@ -197,7 +197,7 @@ graph LR
     Defs --> Comp[components/* editors + modals]
     PTP --> Dry[DryRunTab renderer + DryRunState]
     Bind --> CM[ConfigManager]
-    Bind --> Eff[SettingsEffects → plugin]
+    Bind --> Host[SettingsHost → plugin]
     Main[main.ts] --> Tab
     Main --> Icon[kado-icon]
 ```
@@ -206,11 +206,11 @@ graph LR
 |---|---|
 | `KadoSettingsTab` | Obsidian contract only: `icon`, `getSettingDefinitions()`, get/setControlValue delegation, holds `DryRunState`; no row logic |
 | `SettingsBindings` | Map a control key (dot path) to read/validate/write/effect on `KadoConfig`; persist via `saveSettings` |
-| `SettingsEffects` | Side effects per key (server start/stop, status bar sync, live audit/debug via saveSettings) |
+| `SettingsHost` | Narrow plugin interface used by the bindings' per-key `effect` entries (server start/stop, status bar sync, live audit/debug via saveSettings); effects are part of the `SettingsBindings` table (ADR-1), not a separate component |
 | `definitions/header.ts` | Brand header render row (`searchable:false`) |
 | `definitions/general.ts` | General rows + groups Server, API keys (list), Rename, Audit logging, Developer, Backup & restore |
 | `definitions/security.ts` | Global security page items |
-| `definitions/apiKey.ts` | One page per key (id = key ref) |
+| `definitions/api-key.ts` | One page per key (id = key ref) |
 | `PermissionTestPage` | Imperative `SettingPage` hosting the existing DryRun renderer |
 | `kado-icon.ts` | 門 SVG glyph + `addIcon` registration |
 | `ConfigManager`/`config-normalize`/`config-portability` | Key `ref` generation, backfill, export/import (data, not UI) |
@@ -233,10 +233,12 @@ src/settings/
 ├── tabs/DryRunTab.ts              # KEEP (renderer + DryRunState), others DELETE
 └── components/                    # KEEP; ConfirmModal.ts NEW (moved); setWarning → setDestructive
 THIRD_PARTY_NOTICES.md             # NEW: Noto Sans JP 門 outline, OFL-1.1 (ADR-4)
+src/core/key-ref.ts                # NEW: key ref generation/validation (ADR-2)
 src/core/config-normalize.ts       # MODIFY: backfill ApiKeyConfig.ref
 src/core/config-manager.ts         # MODIFY: generateApiKey sets ref
 src/core/config-portability.ts     # MODIFY: keep ref; regenerate on collision
 src/types/canonical.ts             # MODIFY: ApiKeyConfig.ref, createDefaultApiKeyConfig
+esbuild.config.mjs, .releaserc.json  # MODIFY: legalComments inline; THIRD_PARTY_NOTICES.md release asset (ADR-4)
 src/main.ts                        # MODIFY: register icon, update() on external change, settings field, status bar sync
 styles.css                         # MODIFY: delete kado-tab-*, kado-hidden, unused classes; header row CSS
 test/__mocks__/obsidian.ts         # MODIFY: SettingTab/PluginSettingTab declarative surface, SettingPage, addIcon
@@ -262,8 +264,10 @@ Entity: ApiKeyConfig (data.json → apiKeys[])
   ADD FIELD: ref (string, required after load)
     format: "k_" + 12 lowercase base36 chars (random, crypto)
     purpose: stable, non-secret identity for the key's settings page (survives rename and regenerate)
-  BACKFILL: config-normalize assigns a ref to every key without one, and replaces duplicates
-  EXPORT/IMPORT: exported with the key; on import a ref that collides with a kept key is regenerated
+  GENERATION: src/core/key-ref.ts (crypto, rejection-sampled base36)
+  BACKFILL: config-normalize assigns a ref to every key whose ref is missing, malformed or a duplicate (first occurrence keeps it)
+  EXPORT/IMPORT: exported with the key; on import the incoming ref is kept unless it collides with another key already in the config
+    (then regenerated); a key that replaces an existing key with the same id takes the imported ref
   NOT used by: auth, gates, audit, MCP tools
 ```
 
@@ -279,7 +283,8 @@ KadoSettingsTab (extends PluginSettingTab):
 
 SettingsBindings:
   get(key: BindingKey): unknown
-  set(key: BindingKey, value: unknown): Promise<void>        # validate → write → plugin.saveSettings() → effect
+  set(key: BindingKey, value: unknown): Promise<void>        # validate → write → host.saveSettings() → effect;
+                                                             # on save failure the write is rolled back and the error rethrown
   BindingKey: 'server.enabled' | 'server.connectionType' | 'server.host' | 'server.port'
             | 'server.rateLimitMaxRequests' | 'server.rateLimitWindowSeconds'
             | 'renameWhenLinkUpdateOff' | 'renameTimeoutSeconds'
@@ -290,7 +295,9 @@ SettingsBindings:
   # unit conversions live in the binding: renameTimeoutSeconds ↔ renameTimeoutMs, maxSizeMb ↔ maxSizeBytes,
   # listMode toggle boolean ↔ 'whitelist' | 'blacklist'
 
-registerKadoIcon(): void                                     # addIcon('kado-gate', KADO_GATE_SVG)
+SettingsHost { getConfig(); saveSettings(); startServer(server); stopServer(); isServerRunning(); syncServerStatusBar() }
+
+registerKadoIcon(add = addIcon): void                        # add(KADO_ICON_ID = 'kado-gate', KADO_GATE_SVG)
 ```
 
 #### Application Data Models
@@ -396,8 +403,8 @@ sequenceDiagram
 
 ### Error Handling
 
-- Invalid control value: `validate` returns the message (UI shows it, value not written); `SettingsBindings.set` re-checks and throws on invalid input so nothing invalid is persisted (defence in depth).
-- Save failure: Notice "Could not save Kado settings", value in memory stays, error logged via debug log.
+- Invalid control value: `validate` returns the message (UI shows it, value not written); `SettingsBindings.set` re-checks and throws on invalid input so nothing invalid is persisted (defence in depth). `set` is strict: booleans and strings must have their real type; numeric text must be a plain decimal (no blank, sign, hex or exponent; integers where required); `server.port`, `server.connectionType` and `server.host` are refused while the server runs; `server.host` accepts only `0.0.0.0` or `127.0.0.1`, and `0.0.0.0` only when the connection type is public.
+- Save failure: `SettingsBindings.set` restores the binding's target (config or API key) in place to its pre-write snapshot, runs no effect and rethrows; the tab shows the Notice "Could not save Kado settings" and logs via debug log. An overlapping write may also be reverted (accepted, README Decisions Log 2026-12-10).
 - Effect failure (server start fails, e.g. port in use): existing behaviour kept — server reports via its own error path; status bar sync still runs; toggle reflects `isRunning()` after `refreshDomState()`.
 - Key not found by ref after external change: `update()` drops the page; Obsidian falls back to the parent.
 - Import parse/validation errors: unchanged Notices.
@@ -480,7 +487,7 @@ Not applicable.
   - Rationale: no redesign of security editors; form keeps state and focus.
   - Trade-offs: those rows are found by name only; render rows call `refreshDomState()`/`update()` themselves.
   - User confirmed: 2026-12-10
-- [x] **ADR-4 Sidebar icon:** the 門 outline (U+9580) from Noto Sans JP Regular 2.004 (OFL-1.1, notofonts/noto-cjk `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf`), produced exactly like Hashi's 橋 icon (miyo-tomo-hashi `src/settings/hashiIcon.ts`, spec 007 ADR-7): fontTools RecordingPen through a TransformPen scaling the glyph box uniformly into 4–96 of a 0–100 box, centred, y flipped, one decimal, absolute commands; embedded as `<path fill="currentColor" stroke="none" d="…"/>` in `src/settings/kado-icon.ts`, registered via `addIcon('kado-gate', …)` (injectable `add` for tests); attribution in the file header and a new `THIRD_PARTY_NOTICES.md` (OFL text verbatim). The path is generated once (script not part of the build).
+- [x] **ADR-4 Sidebar icon:** the 門 outline (U+9580) from Noto Sans JP Regular 2.004 (OFL-1.1, notofonts/noto-cjk `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf`), produced exactly like Hashi's 橋 icon (miyo-tomo-hashi `src/settings/hashiIcon.ts`, spec 007 ADR-7): fontTools RecordingPen through a TransformPen scaling the glyph box uniformly into 4–96 of a 0–100 box, centred, y flipped, one decimal, absolute commands; embedded as `<path fill="currentColor" stroke="none" d="…"/>` in `src/settings/kado-icon.ts`, registered via `addIcon('kado-gate', …)` (injectable `add` for tests); attribution in the file header and a new `THIRD_PARTY_NOTICES.md` (OFL text verbatim). The path is generated once (script not part of the build). The bundle keeps a `/*!` OFL notice (copyright, licence name, URL; esbuild `legalComments: 'inline'`), and `THIRD_PARTY_NOTICES.md` (full OFL text) is attached to each GitHub release.
   - Rationale: exact glyph, theme colour, no system-font dependency; identical procedure across MiYo plugins.
   - Trade-offs: attribution file; path data in source.
   - User confirmed: 2026-12-10

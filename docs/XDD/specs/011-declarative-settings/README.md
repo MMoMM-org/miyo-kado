@@ -42,6 +42,8 @@
 | 2026-12-10 | Model tier: hard (recommended hard) | Classifier rule 3: novel_pattern = true (SettingsBindings effect table), high_risks = 1, adr_count = 6 |
 | 2026-12-10 | Plan written | 4 phases: foundations (typings, mock, key ref, bindings, icon) → definition builders → cut-over → docs/live/release; no parallel tasks (one working tree) |
 | 2026-12-10 | T1.4 review: overlapping `set` rollback accepted | A failed save restores the whole-config snapshot taken at its start, which can also revert an overlapping write; only on a disk write failure, so accepted and documented rather than serialising `set` |
+| 2026-12-10 | Phase 1 drift: update spec | SDD aligned with accepted hardening (save rollback, strict binding validation, ref rules, SettingsHost instead of SettingsEffects, key-ref.ts, licence notice in bundle/release) |
+| 2026-12-10 | OFL text in bundle: URL is enough | main.js keeps a `/*!` line (copyright, OFL-1.1, URL); full text in THIRD_PARTY_NOTICES.md (repo + each GitHub release), as Hashi |
 
 ## Context
 

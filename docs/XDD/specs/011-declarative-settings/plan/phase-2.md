@@ -41,7 +41,8 @@ Builds every part of the new definition tree, one area per task, each fully test
      - headingless general rows (Status, Enable) come first, then groups with exactly the headings Server, API keys, Rename, Audit logging, Developer, Backup & restore (no heading contains "settings", "General" or "Kado") `[ref: PRD/F2.1, F2.2]`
      - each row of the inventory exists with its name, control type, binding key and predicates: bind address `visible` public & stopped; connection type/port `disabled` while running; rename info/opt-in/timeout predicates on `alwaysUpdateLinks` and the opt-in; View audit log `visible: audit.enabled` `[ref: PRD/F3.1, F5.1]`
      - audit log directory is a `folder` control with validation `[ref: PRD/F3.2]`
-     - rename opt-in turning on opens `RenameRiskModal`; confirm sets both flags; cancel leaves it off `[ref: PRD/F3.5]`
+     - rename opt-in turning on opens `RenameRiskModal`; confirm sets both flags; cancel leaves it off; `set('renameWhenLinkUpdateOff', true)` is called only after confirm (the binding also sets `renameWarningAcknowledged`) `[ref: PRD/F3.5]`
+     - number controls for audit max size (MB) and rename timeout (s) use `min: 1, step: 1` so a fractional value cannot read back as 0 (Phase 1 drift check)
      - export action downloads; import action runs parse → `ImportConfigModal` → apply → `plugin.settings` reassigned to the new config → save → server restart if general changed → status bar sync → `update()` → Notice `[ref: PRD/F3.5, F5.2]`
      - aliases per SDD UX list on the groups/rows `[ref: PRD/F1.2]`
   3. Implement: `src/settings/definitions/header.ts`, `src/settings/definitions/general.ts` (API keys group delegates to T2.3's builder)

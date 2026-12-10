@@ -1,6 +1,6 @@
 ---
 title: "Phase 1: Foundations"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 1
 ---
@@ -69,7 +69,7 @@ Puts the typings, the test harness, the key identity, the single write path and 
   4. Validate: scoped tests, full validation command
   5. Success: one owner for read/validate/write/effect `[ref: SDD/Acceptance Criteria; F3]`
 
-- [ ] **T1.5 門 sidebar icon** `[activity: frontend-ui]`
+- [x] **T1.5 門 sidebar icon** `[activity: frontend-ui]`
 
   1. Prime: Hashi `src/settings/hashiIcon.ts` and `THIRD_PARTY_NOTICES.md` (branch `feat/declarative-settings`); `addIcon` contract (inner SVG, 0–100 box, `currentColor`) `[ref: SDD/Architecture Decisions; ADR-4]`
   2. Test (RED): `KADO_GATE_SVG` is a `<path>`-only fragment with `fill="currentColor" stroke="none"`, no `<text>`, `<script>` or external reference, coordinates within 0–100; `registerKadoIcon(spy)` calls the spy once with `'kado-gate'` and the SVG `[ref: PRD/F2.3]`
@@ -77,6 +77,6 @@ Puts the typings, the test harness, the key identity, the single write path and 
   4. Validate: scoped tests, full validation command; a PNG render of the path attached to the task report
   5. Success: PRD F2.3 icon asset ready `[ref: PRD/F2.3]`
 
-- [ ] **T1.6 Phase Validation** `[activity: validate]`
+- [x] **T1.6 Phase Validation** `[activity: validate]`
 
   - Full validation command green; old settings tab unchanged in behaviour. Commit: `feat(settings): add declarative settings foundations`.
