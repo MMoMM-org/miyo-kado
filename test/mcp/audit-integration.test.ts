@@ -575,6 +575,7 @@ function makeOpenNotesConfig(opts: {
 		apiKeys: [
 			{
 				id: 'kado_test-key',
+				ref: 'k_testkeyref00',
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 0,
@@ -748,6 +749,7 @@ describe('audit integration — permittedCount serialized to NDJSON line', () =>
 			},
 			apiKeys: [{
 				id: 'kado_test-key',
+				ref: 'k_testkeyref00',
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 0,
@@ -824,6 +826,7 @@ describe('audit integration — privacy invariant: no note path in serialized en
 			},
 			apiKeys: [{
 				id: 'kado_test-key',
+				ref: 'k_testkeyref00',
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 0,

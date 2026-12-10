@@ -29,6 +29,7 @@ function makeGlobal(overrides?: Partial<SecurityConfig>): SecurityConfig {
 function makeKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key',
+		ref: 'k_testkeyref00',
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1700000000000,

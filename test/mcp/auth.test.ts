@@ -53,6 +53,7 @@ function makeNext(): NextFunction {
 
 const ENABLED_KEY = {
 	id: 'kado_valid-key-123',
+	ref: 'k_testkeyref00',
 	label: 'Test Key',
 	enabled: true,
 	createdAt: 1700000000000,
@@ -67,6 +68,7 @@ const ENABLED_KEY = {
 
 const DISABLED_KEY = {
 	id: 'kado_disabled-key-456',
+	ref: 'k_testkeyref00',
 	label: 'Disabled Key',
 	enabled: false,
 	createdAt: 1700000000000,

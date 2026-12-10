@@ -10,13 +10,16 @@
  * (the same shape logic as on-disk load), returning a summary for confirmation.
  * applyImport overlays only the SELECTED sections (general / security / specific
  * keys) onto the current config — pure, returning a new config plus a change
- * summary. Keys are matched by id: same id replaces, new id appends.
+ * summary. Keys are matched by id: same id replaces, new id appends. Each key's
+ * non-secret ref travels with it; an imported ref that collides with a kept key
+ * is regenerated (spec 011 ADR-2).
  *
  * Pure — ZERO imports from `obsidian` or `@modelcontextprotocol/sdk`.
  */
 
 import type {KadoConfig} from '../types/canonical';
 import {normalizeConfig} from './config-normalize';
+import {claimKeyRef} from './key-ref';
 
 /** Envelope marker identifying a Kado config export file. */
 export const EXPORT_FORMAT = 'kado-config';
@@ -146,6 +149,7 @@ export function applyImport(
 		if (!incomingKey) continue;
 		const keyClone = clone(incomingKey);
 		const idx = next.apiKeys.findIndex((k) => k.id === id);
+		keyClone.ref = claimKeyRef(keyClone.ref, refsExcept(next, idx));
 		if (idx >= 0) {
 			next.apiKeys[idx] = keyClone;
 			changes.keysReplaced++;
@@ -156,4 +160,9 @@ export function applyImport(
 	}
 
 	return {config: next, changes};
+}
+
+/** Refs of every key in `config` except the one at `skipIndex` (the key being replaced). */
+function refsExcept(config: KadoConfig, skipIndex: number): Set<string> {
+	return new Set(config.apiKeys.filter((_k, i) => i !== skipIndex).map((k) => k.ref));
 }

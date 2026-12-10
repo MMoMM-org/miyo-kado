@@ -17,6 +17,7 @@ import type {CoreRequest, KadoConfig, ApiKeyConfig} from '../../../src/types/can
 function makeApiKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key-id',
+		ref: 'k_testkeyref00',
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1700000000000,

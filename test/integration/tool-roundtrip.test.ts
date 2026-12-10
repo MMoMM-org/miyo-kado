@@ -76,6 +76,7 @@ function makeTestConfig(): KadoConfig {
 		apiKeys: [
 			{
 				id: 'test-key',
+				ref: 'k_testkeyref00',
 				label: 'Test Key',
 				enabled: true,
 				createdAt: 1000,
@@ -852,6 +853,7 @@ describe('End-to-end tool call pipeline', () => {
 				apiKeys: [
 					{
 						id: 'test-key',
+						ref: 'k_testkeyref00',
 						label: 'Test Key',
 						enabled: true,
 						createdAt: 1000,

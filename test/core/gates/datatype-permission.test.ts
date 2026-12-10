@@ -65,6 +65,7 @@ function makeSecurityConfig(overrides?: Partial<SecurityConfig>): SecurityConfig
 function makeApiKey(id: string, overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id,
+		ref: 'k_testkeyref00',
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1700000000000,

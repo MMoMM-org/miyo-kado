@@ -14,6 +14,7 @@ import {
 	createDefaultConfig,
 	createDefaultSecurityConfig,
 } from '../types/canonical';
+import {claimKeyRef} from './key-ref';
 
 /** Normalize arbitrary stored data into a complete KadoConfig, filling defaults and migrating legacy fields. */
 export function normalizeConfig(stored: unknown): KadoConfig {
@@ -53,9 +54,12 @@ export function normalizeConfig(stored: unknown): KadoConfig {
 	mergedSecurity.tagAllow = toStringList(mergedSecurity.tagAllow);
 	mergedSecurity.tagDeny = toStringList(mergedSecurity.tagDeny);
 
-	// Ensure apiKeys have new flat fields (listMode, paths, tags)
+	// Ensure apiKeys have new flat fields (listMode, paths, tags) and a unique,
+	// well-formed ref (spec 011 ADR-2): first occurrence keeps it, the rest are regenerated.
+	const takenRefs = new Set<string>();
 	const keys = (partial.apiKeys ?? defaults.apiKeys).map(key => ({
 		...key,
+		ref: claimKeyRef((key as unknown as Record<string, unknown>).ref, takenRefs),
 		listMode: key.listMode ?? 'whitelist' as const,
 		paths: key.paths ?? [],
 		tags: key.tags ?? [],

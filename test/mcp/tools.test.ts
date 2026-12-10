@@ -151,6 +151,7 @@ function makeSecurityConfig(overrides?: Partial<SecurityConfig>): SecurityConfig
 function makeApiKey(id: string, overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id,
+		ref: 'k_testkeyref00',
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1000,
@@ -854,6 +855,7 @@ describe('computeAllowedTags()', () => {
 			},
 			apiKeys: [{
 				id: 'key-1',
+				ref: 'k_testkeyref00',
 				label: 'Test',
 				enabled: true,
 				createdAt: Date.now(),

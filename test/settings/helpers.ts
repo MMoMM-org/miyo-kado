@@ -52,6 +52,7 @@ export function defaultConfig(): KadoConfig {
 export function makeApiKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key-id',
+		ref: 'k_testkeyref00',
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1_700_000_000_000,

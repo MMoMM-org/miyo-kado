@@ -8,7 +8,7 @@
  */
 
 import {describe, it, expect, vi, beforeEach} from 'vitest';
-import {renderApiKeyTab} from '../../../src/settings/tabs/ApiKeyTab';
+import {ConfirmModal, renderApiKeyTab} from '../../../src/settings/tabs/ApiKeyTab';
 import type KadoPlugin from '../../../src/main';
 import {renderSandbox, defaultConfig, makeApiKey, click} from '../helpers';
 import {App} from '../../__mocks__/obsidian';
@@ -190,6 +190,30 @@ describe('renderApiKeyTab — rename flow', () => {
 		expect(key.label).toBe('New Name');
 		expect(saveSettings).toHaveBeenCalled();
 		expect(onRedisplay).toHaveBeenCalled();
+	});
+});
+
+describe('renderApiKeyTab — regenerate', () => {
+	it('replaces the secret but keeps the key ref (stable settings-page identity)', async () => {
+		const container = renderSandbox();
+		const key = makeApiKey({id: 'kado_old-secret', ref: 'k_aaaaaaaaaaaa'});
+		const {plugin, saveSettings} = mockPlugin([key]);
+		const onOpen = vi.spyOn(ConfirmModal.prototype, 'onOpen');
+
+		renderApiKeyTab(container, plugin, key.id, vi.fn(), vi.fn());
+		const regenerate = Array.from(container.querySelectorAll('button'))
+			.find((b) => b.textContent === 'Regenerate') as HTMLButtonElement;
+		regenerate.click();
+		const modal = onOpen.mock.contexts[0] as ConfirmModal;
+		const confirm = Array.from(modal.contentEl.querySelectorAll('button'))
+			.find((b) => b.textContent === 'Confirm') as HTMLButtonElement;
+		confirm.click();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		onOpen.mockRestore();
+
+		expect(key.id).not.toBe('kado_old-secret');
+		expect(key.ref).toBe('k_aaaaaaaaaaaa');
+		expect(saveSettings).toHaveBeenCalled();
 	});
 });
 

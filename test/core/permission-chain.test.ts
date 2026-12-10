@@ -197,6 +197,7 @@ describe('evaluatePermissions — single key resolution (M6)', () => {
 		config.apiKeys = [
 			{
 				id: 'kado_test-key',
+				ref: 'k_testkeyref00',
 				label: 'test',
 				enabled: true,
 				createdAt: 1_700_000_000_000,
@@ -283,6 +284,7 @@ describe('subfolder narrowing — global-scope AND key-scope', () => {
 		cfg.security.paths = [{path: 'Atlas', permissions: createAllPermissions()}];
 		cfg.apiKeys = [{
 			id: 'kado_test-key',
+			ref: 'k_testkeyref00',
 			label: 'k',
 			enabled: true,
 			createdAt: 0,

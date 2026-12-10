@@ -597,7 +597,15 @@ export interface SecurityConfig {
 
 /** Configuration for a single API key including its independent scope and permissions. */
 export interface ApiKeyConfig {
+	/** The bearer secret (`kado_…`). Changes on regenerate. */
 	id: string;
+	/**
+	 * Stable, non-secret identity (`k_` + 12 base36 chars, spec 011 ADR-2): names
+	 * the key's settings page and survives rename and regenerate. Assigned by
+	 * ConfigManager.generateApiKey and backfilled by normalizeConfig. Never read
+	 * by auth, gates, audit or MCP tools.
+	 */
+	ref: string;
 	label: string;
 	enabled: boolean;
 	createdAt: number;
@@ -719,6 +727,8 @@ export function createDefaultSecurityConfig(): SecurityConfig {
 export function createDefaultApiKeyConfig(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: '',
+		// Placeholder: generateApiKey assigns a real ref, normalizeConfig backfills one.
+		ref: '',
 		label: '',
 		enabled: true,
 		createdAt: 0,

@@ -15,6 +15,7 @@ import {
 	createDefaultApiKeyConfig,
 } from '../types/canonical';
 import {normalizeConfig} from './config-normalize';
+import {generateKeyRef} from './key-ref';
 import {kadoLog} from './logger';
 
 /** Manages the KadoConfig lifecycle: load from storage, merge defaults, save, and key management. */
@@ -54,12 +55,14 @@ export class ConfigManager {
 	}
 
 	/**
-	 * Generate a new API key with `kado_` prefix + UUID (ADR-6).
-	 * The key is immediately added to the config.
+	 * Generate a new API key with `kado_` prefix + UUID (ADR-6) and a unique,
+	 * non-secret ref (spec 011 ADR-2). The key is immediately added to the config.
 	 */
 	generateApiKey(label: string): ApiKeyConfig {
+		const takenRefs = new Set(this.config.apiKeys.map((k) => k.ref));
 		const key = createDefaultApiKeyConfig({
 			id: `kado_${crypto.randomUUID()}`,
+			ref: generateKeyRef(takenRefs),
 			label,
 			createdAt: Date.now(),
 		});
