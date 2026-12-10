@@ -236,9 +236,9 @@ Configuring whitelists, blacklists, and per-datatype CRUD flags across a global 
 Pick:
 
 - **API key** -- which key to simulate. Switching keys keeps the fields below, so you can compare two keys against the same path.
-- **Operation** -- `read`, `create`, `update`, `delete`, `rename / move`, or `search`. (Write is split into create/update because they are gated independently.)
-- **Data type** -- note, frontmatter, file, Dataview inline field, or tags (the choices narrow to what each operation supports; hidden for search).
-- **Path** -- start typing to fuzzy-search files and folders. For a rename you also enter a **Target path**; same folder is treated as a rename (needs `update`), a different folder as a move (needs `delete` on the source **and** `create` on the target).
+- **Operation** -- **Read**, **Create**, **Update**, **Delete**, **Rename / move**, or **Search**. (Write is split into Create/Update because they are gated independently.)
+- **Data type** -- **Note**, **Frontmatter**, **File (binary)**, **Dataview inline field**, or **Tags** (the choices narrow to what each operation supports; hidden for Search).
+- **Path** (shown as **Source path** for a rename) -- start typing to fuzzy-search files and folders. For a rename you also enter a **Target path**; same folder is treated as a rename (needs `update`), a different folder as a move (needs `delete` on the source **and** `create` on the target).
 - **Note tags** *(optional)* -- the tags the note carries, for tag rules. Leave empty to use the note's current tags (a path that does not exist yet counts as untagged); enter them, comma-separated, to test a create.
 - **Search tag** *(optional)* -- start typing to fuzzy-search vault tags.
 

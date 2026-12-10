@@ -1,6 +1,6 @@
 /**
- * Permission test page (spec 011, PRD F2.4/F3.4; SDD ADR-3; replaces the old
- * tab's Permission Test panel at the Phase 3 cut-over).
+ * Permission test page (spec 011, PRD F2.4/F3.4; SDD ADR-3): the settings
+ * sub-page where a user simulates an operation against the permission chain.
  *
  * An imperative SettingPage hosting the existing dry-run form renderer
  * (pages/DryRunForm.ts), because its live verdict does not fit a list of
