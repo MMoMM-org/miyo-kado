@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: Declarative tab cut-over"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 3
 ---
