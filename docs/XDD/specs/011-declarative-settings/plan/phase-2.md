@@ -63,7 +63,7 @@ Builds every part of the new definition tree, one area per task, each fully test
   4. Validate: scoped tests, full validation command
   5. Success: Global security parity `[ref: SDD/Acceptance Criteria; F3]`
 
-- [ ] **T2.3 API key list and per-key pages** `[activity: frontend-ui]`
+- [x] **T2.3 API key list and per-key pages** `[activity: frontend-ui]`
 
   1. Prime: `src/settings/tabs/ApiKeyTab.ts` (incl. `ConfirmModal`), `ConfigManager.generateApiKey`, `findMostSpecificEntry`, `VaultFolderModal`; SDD per-key example with traced walkthrough `[ref: SDD/Implementation Examples; ADR-2, ADR-5]`
   2. Test (RED), on `definitions/api-key.ts`:
