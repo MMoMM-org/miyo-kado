@@ -53,6 +53,14 @@ Swaps the registered tab to the declarative shell and removes the old UI.
   4. Validate: full validation command green with the rule on; stylelint clean
   5. Success: one render path left `[ref: SDD/Quality Requirements]`
 
+- [ ] **T3.2b Move the Permission test form out of `tabs/`** `[activity: refactor]`
+
+  1. Prime: `src/settings/tabs/DryRunTab.ts`, `src/settings/tabs/DryRunResult.ts`, their importers (`SettingsTab.ts`, `pages/PermissionTestPage.ts`, `test/settings/pages/PermissionTestPage.test.ts`) `[ref: SDD/Directory Map]`
+  2. Test: existing suite unchanged in count and green (pure move; no behaviour change)
+  3. Implement: `git mv` to `src/settings/pages/DryRunForm.ts` and `src/settings/pages/DryRunResult.ts` (owner decision at the Phase 3 boundary, 2026-12-10: no tabs remain); update imports and header comments; `src/settings/tabs/` removed
+  4. Validate: full validation command
+  5. Success: no `tabs/` directory left
+
 - [ ] **T3.3 Phase Validation** `[activity: validate]`
 
   - Full validation command green; test count reported against the Phase 1 baseline with the old→new test mapping. Commit: `feat(settings): switch to declarative settings` (no `!`: raising minAppVersion is not a breaking change for MCP clients).
