@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Definition builders"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 2
 ---
@@ -90,6 +90,6 @@ Builds every part of the new definition tree, one area per task, each fully test
   4. Validate: scoped tests, full validation command
   5. Success: Permission test parity with persistent state `[ref: SDD/Acceptance Criteria; F3]`
 
-- [ ] **T2.5 Phase Validation** `[activity: validate]`
+- [x] **T2.5 Phase Validation** `[activity: validate]`
 
-  - Full validation command green; old tab still registered and unchanged. Commit: `feat(settings): build the declarative settings definitions`.
+  - Full validation command green; old tab still registered, behaviour unchanged (ConfirmModal moved; Permission test dropdown uses refs). Commit: `feat(settings): build the declarative settings definitions`.

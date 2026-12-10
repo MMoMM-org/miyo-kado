@@ -112,7 +112,7 @@ Each phase is defined in a separate file. Tasks follow red-green-refactor: **Pri
 > **Tracking Principle**: Track logical units that produce verifiable outcomes. The TDD cycle is the method, not separate tracked items.
 
 - [x] [Phase 1: Foundations](phase-1.md)
-- [ ] [Phase 2: Definition builders](phase-2.md)
+- [x] [Phase 2: Definition builders](phase-2.md)
 - [ ] [Phase 3: Declarative tab cut-over](phase-3.md)
 - [ ] [Phase 4: Docs, live validation and release](phase-4.md)
 

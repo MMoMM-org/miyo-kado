@@ -190,9 +190,10 @@ Live:    npm run test:live        # host only, real Obsidian
 
 ```mermaid
 graph LR
-    Tab[KadoSettingsTab] --> Defs[definitions/*: general, security, keys, header]
+    Tab[KadoSettingsTab] --> Defs[definitions/*: general, security, keys, header, backup, scope-lists]
     Tab --> Bind[SettingsBindings]
     Tab --> PTP[PermissionTestPage]
+    Defs --> Ctx[DefinitionContext]
     Defs --> Bind
     Defs --> Comp[components/* editors + modals]
     PTP --> Dry[DryRunTab renderer + DryRunState]
@@ -207,13 +208,18 @@ graph LR
 | `KadoSettingsTab` | Obsidian contract only: `icon`, `getSettingDefinitions()`, get/setControlValue delegation, holds `DryRunState`; no row logic |
 | `SettingsBindings` | Map a control key (dot path) to read/validate/write/effect on `KadoConfig`; persist via `saveSettings` |
 | `SettingsHost` | Narrow plugin interface used by the bindings' per-key `effect` entries (server start/stop, status bar sync, live audit/debug via saveSettings); effects are part of the `SettingsBindings` table (ADR-1), not a separate component |
+| `definitions/context.ts` | `DefinitionContext` (what every builder gets) + shared helpers `persist` (save, report, optional `update()`), `hosted` (component inside a render row, with cleanup), `reportSaveFailure` (debug log + Notice) |
 | `definitions/header.ts` | Brand header render row (`searchable:false`) |
-| `definitions/general.ts` | General rows + groups Server, API keys (list), Rename, Audit logging, Developer, Backup & restore |
+| `definitions/general.ts` | General rows + groups Server, API keys (list), Rename, Audit logging, Developer; Backup & restore via `backup.ts` |
+| `definitions/backup.ts` | Backup & restore group: export action, import (parse → `ImportConfigModal` → apply → `replaceConfig` → save → effects → `update()`) |
+| `definitions/json-file.ts` | Default `JsonFileIo` (browser download / file picker), injectable for tests |
+| `definitions/scope-lists.ts` | Paths list, tag rules row, search tags list for one `ListScope` (global or per key; `pickOnly` = picker-only, read-only paths, no duplicates) |
 | `definitions/security.ts` | Global security page items |
-| `definitions/api-key.ts` | One page per key (id = key ref) |
-| `PermissionTestPage` | Imperative `SettingPage` hosting the existing DryRun renderer |
+| `definitions/api-key.ts` | API keys list + one page per key (id = key ref) |
+| `PermissionTestPage` | Imperative `SettingPage` hosting the DryRun form via `mountDryRunForm(containerEl, DryRunEnv, DryRunState)` |
+| `components/*` | Reused editors; additions: `PathEntry` options `readOnlyPath`/`restrictToPrefixes`/`listMode`; `TagRulesSection` reads a live `TagRuleLists` view (survives import replacing arrays); `openNotesWording(listMode, scope)` exported from `OpenNotesSection`; `ConfirmModal` moved here |
 | `kado-icon.ts` | 門 SVG glyph + `addIcon` registration |
-| `ConfigManager`/`config-normalize`/`config-portability` | Key `ref` generation, backfill, export/import (data, not UI) |
+| `ConfigManager`/`config-normalize`/`config-portability` | Key `ref` generation, backfill, export/import (data, not UI); `generateKeySecret()` shared by create and regenerate |
 
 ### Directory Map
 
@@ -224,18 +230,24 @@ src/settings/
 ├── kado-icon.ts                   # NEW: 門 SVG (ADR-4) + registerKadoIcon()
 ├── bindings.ts                    # NEW: SettingsBindings (get/set by dot path, validation, effects table)
 ├── definitions/
+│   ├── context.ts                 # NEW: DefinitionContext, persist, hosted, reportSaveFailure
 │   ├── header.ts                  # NEW
 │   ├── general.ts                 # NEW (replaces tabs/GeneralTab.ts)
+│   ├── backup.ts                  # NEW: Backup & restore group (export/import)
+│   ├── json-file.ts               # NEW: default JsonFileIo (download / file picker)
+│   ├── scope-lists.ts             # NEW: paths / tag rules / search tags per ListScope (incl. pickOnly)
 │   ├── security.ts                # NEW (replaces tabs/GlobalSecurityTab.ts)
 │   └── api-key.ts                 # NEW (replaces tabs/ApiKeyTab.ts; ConfirmModal moves to components/)
 ├── pages/
-│   └── PermissionTestPage.ts      # NEW: SettingPage wrapping DryRunTab rendering
-├── tabs/DryRunTab.ts              # KEEP (renderer + DryRunState), others DELETE
-└── components/                    # KEEP; ConfirmModal.ts NEW (moved); setWarning → setDestructive
+│   └── PermissionTestPage.ts      # NEW: SettingPage wrapping mountDryRunForm
+├── tabs/DryRunTab.ts              # KEEP (+ mountDryRunForm, DryRunEnv; DryRunState), others DELETE
+└── components/                    # KEEP; ConfirmModal.ts NEW (moved); setWarning → setDestructive;
+                                   #   PathEntry readOnlyPath/restrictToPrefixes/listMode; TagRulesSection live view;
+                                   #   OpenNotesSection exports openNotesWording
 THIRD_PARTY_NOTICES.md             # NEW: Noto Sans JP 門 outline, OFL-1.1 (ADR-4)
 src/core/key-ref.ts                # NEW: key ref generation/validation (ADR-2)
 src/core/config-normalize.ts       # MODIFY: backfill ApiKeyConfig.ref
-src/core/config-manager.ts         # MODIFY: generateApiKey sets ref
+src/core/config-manager.ts         # MODIFY: generateApiKey sets ref; export generateKeySecret()
 src/core/config-portability.ts     # MODIFY: keep ref; regenerate on collision
 src/types/canonical.ts             # MODIFY: ApiKeyConfig.ref, createDefaultApiKeyConfig
 esbuild.config.mjs, .releaserc.json  # MODIFY: legalComments inline; THIRD_PARTY_NOTICES.md release asset (ADR-4)
@@ -285,6 +297,9 @@ SettingsBindings:
   get(key: BindingKey): unknown
   set(key: BindingKey, value: unknown): Promise<void>        # validate → write → host.saveSettings() → effect;
                                                              # on save failure the write is rolled back and the error rethrown
+  validate(key: BindingKey, value: unknown): string | undefined
+                                                             # the message set() would reject with; checks a copy, no write/save/effect;
+                                                             # ignores the running-server lock (Obsidian validates on mount; lock is `disabled` + set())
   BindingKey: 'server.enabled' | 'server.connectionType' | 'server.host' | 'server.port'
             | 'server.rateLimitMaxRequests' | 'server.rateLimitWindowSeconds'
             | 'renameWhenLinkUpdateOff' | 'renameTimeoutSeconds'
@@ -297,6 +312,18 @@ SettingsBindings:
 
 SettingsHost { getConfig(); saveSettings(); startServer(server); stopServer(); isServerRunning(); syncServerStatusBar() }
 
+DefinitionContext (definitions/context.ts, passed to every builder; getters/actions, never snapshots):
+  app; manifest; host: SettingsHost; bindings: SettingsBindings
+  replaceConfig(config): void       # import: ConfigManager.replaceConfig + plugin.settings reassignment (defect 5); no save
+  createApiKey(label): ApiKeyConfig # ConfigManager.generateApiKey (new secret, unique ref); no save
+  alwaysUpdateLinks(): boolean      # read on every evaluation
+  update(); refreshDomState(); notice(message); files: JsonFileIo
+
+Rebuild-trigger exports (the tab calls update() after these controls change; refreshDomState does not redraw render rows or descs):
+  KEYS_REQUIRING_UPDATE             # definitions/general.ts: {'server.enabled'} (Status render row)
+  SECURITY_KEYS_REQUIRING_UPDATE    # definitions/security.ts: {'security.listMode'} (mode-dependent descs)
+  apiKeyRequiresUpdate(key): boolean # definitions/api-key.ts: key:<ref>.label | .enabled | .listMode
+
 registerKadoIcon(add = addIcon): void                        # add(KADO_ICON_ID = 'kado-gate', KADO_GATE_SVG)
 ```
 
@@ -307,7 +334,8 @@ ENTITY: ApiKeyConfig (MODIFIED)
   FIELDS: id (secret), ref (NEW, stable non-secret), label, enabled, createdAt, listMode, paths, tags, tagAllow, tagDeny, allowActiveNote, allowOtherNotes
   BEHAVIORS: regenerate changes id only; rename changes label only; ref never changes
 
-ENTITY: DryRunState (UNCHANGED, now owned by KadoSettingsTab for PermissionTestPage)
+ENTITY: DryRunState (now owned by KadoSettingsTab for PermissionTestPage)
+  MODIFIED: keyId → keyRef (non-secret; the key dropdown's option value is key.ref)
 ```
 
 #### Integration Points
@@ -339,15 +367,16 @@ set('server.enabled', value: boolean):
 // visible: () => !host.isServerRunning() (port, connection type) update in place.
 ```
 
-Traced walkthrough — port while running: server running → row "Port" control `{type:'number', key:'server.port', min:1, max:65535, step:1, disabled: () => host.isServerRunning()}`; desc function shows "locked while running". User stops the server via Enable → `set('server.enabled', false)` → stop → Obsidian runs `refreshDomState()` → `disabled` re-evaluates to false → port editable, no re-render, focus untouched.
+Traced walkthrough — port while running: server running → row "Port" control `{type:'number', key:'server.port', min:1, max:65535, step:1, disabled: () => host.isServerRunning()}`; static desc "1–65535. Locked while the server is running." (`desc` cannot be a function in 1.16); the Status row is a render row redrawn by `update()` after `server.enabled` (`KEYS_REQUIRING_UPDATE`). User stops the server via Enable → `set('server.enabled', false)` → stop → Obsidian runs `refreshDomState()` → `disabled` re-evaluates to false → port editable, no re-render, focus untouched.
 
 #### Example: per-key page identity (ADR-2)
 
 ```typescript
 // definitions/api-key.ts
 { type: 'page', id: key.ref, name: key.label || 'Unnamed key',
-  displayValue: () => key.enabled ? '' : 'Disabled',
-  items: [ /* name, secret row, enabled toggle, access mode, open notes, paths, tag rules, search tags, delete */ ] }
+  ...(key.enabled ? {} : {displayValue: 'Disabled'}),
+  items: [ /* Key management, Permissions, Paths, tag rules, Search tags, Danger zone */ ] }
+// apiKeyRequiresUpdate(key) → update() after key:<ref>.label, .enabled or .listMode changes
 ```
 
 Traced walkthrough — regenerate: page id `k_ab12…` open → Regenerate confirmed → `key.id = kado_<uuid>` → save → `tab.update()` → definitions rebuilt; page with id `k_ab12…` still exists → Obsidian keeps the user on it, the secret row shows the new value. Old behaviour (activeTab `key-<oldId>`) landed on "Key not found.".
@@ -383,7 +412,7 @@ it('header row is first, headingless and not searchable', () => {
 #### Primary Flow: create a key and configure it
 1. Owner clicks the API keys list's add (`addItem.action`) / "Create API key" action.
 2. `generateApiKey('New key')` (ref assigned) → `saveSettings` → `syncServerStatusBar()` → Notice "API key created — open it below to set permissions" → `tab.update()`.
-3. List shows the key; owner opens its page (id = ref); edits label (text control `key:<ref>.label`, committed on change; list name refreshes via `update()` after save, debounced to blur — see Gotchas), sets paths via render rows.
+3. List shows the key; owner opens its page (id = ref); edits the label (render row "Key name"; commits on blur or Enter via `bindings.set('key:<ref>.label')`, then `update()` so the list name refreshes — never per keystroke, see Gotchas), sets paths via render rows.
 4. Delete → ConfirmModal → remove → save → status bar sync → `update()`; the page id no longer exists, Obsidian returns to the parent list.
 
 ```mermaid
@@ -404,7 +433,7 @@ sequenceDiagram
 ### Error Handling
 
 - Invalid control value: `validate` returns the message (UI shows it, value not written); `SettingsBindings.set` re-checks and throws on invalid input so nothing invalid is persisted (defence in depth). `set` is strict: booleans and strings must have their real type; numeric text must be a plain decimal (no blank, sign, hex or exponent; integers where required); `server.port`, `server.connectionType` and `server.host` are refused while the server runs; `server.host` accepts only `0.0.0.0` or `127.0.0.1`, and `0.0.0.0` only when the connection type is public.
-- Save failure: `SettingsBindings.set` restores the binding's target (config or API key) in place to its pre-write snapshot, runs no effect and rethrows; the tab shows the Notice "Could not save Kado settings" and logs via debug log. An overlapping write may also be reverted (accepted, README Decisions Log 2026-12-10).
+- Save failure: `SettingsBindings.set` restores the binding's target (config or API key) in place to its pre-write snapshot, runs no effect and rethrows; the tab shows the Notice "Could not save Kado settings" and logs via debug log. An overlapping write may also be reverted (accepted, README Decisions Log 2026-12-10). Render-row actions: create, regenerate, delete, rename and import roll back their in-memory change on a failed save; path and tag list edits (`persist`) report the failure and keep the in-memory change, as the old tab did (accepted 2026-12-10).
 - Effect failure (server start fails, e.g. port in use): existing behaviour kept — server reports via its own error path; status bar sync still runs; toggle reflects `isRunning()` after `refreshDomState()`.
 - Key not found by ref after external change: `update()` drops the page; Obsidian falls back to the parent.
 - Import parse/validation errors: unchanged Notices.
@@ -414,9 +443,9 @@ sequenceDiagram
 Visibility rules expressed as predicates (all re-evaluated by `refreshDomState()`):
 - Bind address: `connectionType === 'public' && !running`.
 - Connection type/port: `disabled: running`.
-- Rename opt-in row: `!alwaysUpdateLinks`; info row: `alwaysUpdateLinks`; timeout: `!alwaysUpdateLinks && renameWhenLinkUpdateOff`. `alwaysUpdateLinks` is read on each evaluation (Obsidian config), so toggling it in Obsidian shows up on next refresh.
+- Rename opt-in row: `!alwaysUpdateLinks`; info row: `alwaysUpdateLinks`; timeout: `!alwaysUpdateLinks && renameWhenLinkUpdateOff`. `alwaysUpdateLinks` is read on each evaluation (Obsidian config), so toggling it in Obsidian shows up on next refresh. The opt-in is a render row (toggle) gated by `RenameRiskModal`: turning it on snaps back until confirm, and `set('renameWhenLinkUpdateOff', true)` is written only after confirm; turning it off writes directly.
 - View audit log: `audit.enabled` (fixes defect 4).
-- Blacklist zero-rules warning: Global security page `status: () => listMode==='blacklist' && noRules ? 'warning' : null` plus the inline warning row.
+- Blacklist warning: Global security page `status: () => isOpenBlacklist ? 'warning' : null` plus the inline warning row, where `isOpenBlacklist = listMode==='blacklist' && paths.length===0 && tags.length===0` (no paths and no search tags; the old tab's rule kept for parity, correction tracked in a separate GitHub issue).
 
 ## Deployment View
 
@@ -447,8 +476,16 @@ Not applicable.
 
 - Order: header (render, no heading) → general rows without heading (Server status/enable first) → groups Server, API keys, Rename, Audit logging, Developer, Backup & restore → pages Global security, Permission test (inside a headingless trailing group or as top-level items after the groups, decided at implementation by what Obsidian renders cleanly).
 - API keys: `list` with `addItem` "Create API key", `emptyState` "No API keys yet", one `page` per key, name = label or "Unnamed key", `displayValue` "Disabled" when off.
-- Aliases (Should): API keys → `token`, `MCP`, `secret`; Audit logging → `log`, `history`; Server → `MCP server`, `HTTP`; Permission test → `dry run`, `simulate`; Global security → `whitelist`, `blacklist`, `paths`.
+- Aliases (Should) sit on rows: groups, lists and pages have no `aliases` field in the 1.16 typings, so every row of an area carries the area's set:
+  - Server rows (Status, Enable, Server group) → `MCP server`, `HTTP` (+ `running`, `stopped` on Status; `start`, `stop` on Enable)
+  - Audit logging rows → `log`, `history`; Debug logging → `verbose`, `console`; Export → `backup`; Import → `restore`
+  - API key page rows → `token`, `key`, `credential`, `bearer`, `MCP`, `secret`
+  - Global security rows → `whitelist`, `blacklist`, `paths`
+  - Scope list rows add `tags` (tag rules also `allow`, `deny`) to their scope's set
+  - Rename rows carry none
+  - Permission test: a factory page has no rows, so its words are in the page description "Dry run: simulate a request to check access for a key".
 - Headings sentence case: "Server", "API keys", "Rename", "Audit logging", "Developer", "Backup & restore", "Global security", "Permission test".
+- Sub-page group headings: key page → "Key management", "Permissions", "Paths", "Search tags", "Danger zone"; Global security → "Open notes", "Paths", "Search tags" (Access mode, warning and tag rules are headingless rows).
 
 #### UI Visualization Guide
 

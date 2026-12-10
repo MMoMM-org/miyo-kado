@@ -44,6 +44,9 @@
 | 2026-12-10 | T1.4 review: overlapping `set` rollback accepted | A failed save restores the whole-config snapshot taken at its start, which can also revert an overlapping write; only on a disk write failure, so accepted and documented rather than serialising `set` |
 | 2026-12-10 | Phase 1 drift: update spec | SDD aligned with accepted hardening (save rollback, strict binding validation, ref rules, SettingsHost instead of SettingsEffects, key-ref.ts, licence notice in bundle/release) |
 | 2026-12-10 | OFL text in bundle: URL is enough | main.js keeps a `/*!` line (copyright, OFL-1.1, URL); full text in THIRD_PARTY_NOTICES.md (repo + each GitHub release), as Hashi |
+| 2026-12-10 | Phase 2 drift: fix render-row cleanups + update spec | SDD aligned with accepted Phase 2 choices (DefinitionContext, scope lists, rebuild-trigger sets, validate(), keyRef, aliases on rows) |
+| 2026-12-10 | Path/tag list edits keep in-memory change on failed save (documented, as old tab) | Create/regenerate/delete/rename/import roll back; list edits report the failure only |
+| 2026-12-10 | Blacklist warning rule kept (parity); correction in a separate issue | Rule: blacklist && no paths && no search tags, as the old tab |
 
 ## Context
 
