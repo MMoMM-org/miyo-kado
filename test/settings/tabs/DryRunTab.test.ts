@@ -22,4 +22,21 @@ describe('renderDryRunTab — key dropdown', () => {
 		const labels = Array.from(container.querySelector('select')?.querySelectorAll('option') ?? []).map(o => o.textContent);
 		expect(labels).toEqual(['Claude', 'Tomo (disabled)']);
 	});
+
+	it('uses key refs as option values, never a secret (ADR-2)', () => {
+		const container = renderSandbox();
+		const keys = [
+			makeApiKey({id: 'kado_on', ref: 'k_aaaaaaaaaaaa', label: 'Claude'}),
+			makeApiKey({id: 'kado_off', ref: 'k_bbbbbbbbbbbb', label: 'Tomo'}),
+		];
+		const {plugin} = mockKadoPlugin({apiKeys: keys});
+		const state = createDryRunState();
+
+		renderDryRunTab(container, plugin, state);
+
+		const values = Array.from(container.querySelector('select')?.querySelectorAll('option') ?? []).map(o => o.value);
+		expect(values).toEqual(['k_aaaaaaaaaaaa', 'k_bbbbbbbbbbbb']);
+		for (const key of keys) expect(values).not.toContain(key.id);
+		expect(state.keyRef).toBe('k_aaaaaaaaaaaa');
+	});
 });

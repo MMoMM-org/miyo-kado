@@ -174,11 +174,17 @@ export abstract class FuzzySuggestModal<T> {
  * and selectSuggestion(). Stores app + the bound input element.
  */
 export abstract class AbstractInputSuggest<T> {
+	/** Every suggester constructed since the last `_reset()`, so tests can assert they were closed. */
+	static _instances: AbstractInputSuggest<unknown>[] = [];
+	static _reset(): void {
+		AbstractInputSuggest._instances.length = 0;
+	}
 	app: App;
 	protected textInputEl: HTMLInputElement;
 	constructor(app: App, textInputEl: HTMLInputElement) {
 		this.app = app;
 		this.textInputEl = textInputEl;
+		AbstractInputSuggest._instances.push(this as AbstractInputSuggest<unknown>);
 	}
 	close = vi.fn();
 	setValue = vi.fn();
