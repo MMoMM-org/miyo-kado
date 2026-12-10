@@ -1,6 +1,6 @@
 ---
 title: "Spec 011 live checklist (T4.2)"
-status: in_progress
+status: completed
 ---
 
 # Live checklist: declarative settings (spec 011, T4.2)
@@ -90,4 +90,5 @@ during the test are not committed.
 
 | Result | |
 |---|---|
-| 1st run | 5 passed, 153 skipped: preflight not ready (run from the container, which cannot reach the MCP server) — rerun on the host pending |
+| 1st run | 5 passed, 153 skipped: preflight not ready (run from the container, which cannot reach the MCP server) — rerun on the host |
+| 2nd run (host) | 131 passed, 7 failed, 20 skipped. Failures unrelated to spec 011 (no MCP/gate/limiter/harness change on this branch): 5 config-change tests + folder-ops suite hit the default rate limit (20 req / 5 s, `Too many requests` in `Client.connect`), reproduced with only those two files; T-Key3.16 and T11.5 read a `.md` with `operation: 'file'` and get `VALIDATION_ERROR` from the extension-strict rule. Tracked in #166 |
