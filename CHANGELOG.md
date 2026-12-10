@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/MMoMM-org/miyo-kado/compare/1.4.1...1.5.0) (2026-12-10)
+
+### Features
+
+* name the cause of every CONFLICT and audit failed requests ([#159](https://github.com/MMoMM-org/miyo-kado/issues/159)) ([f63c6ea](https://github.com/MMoMM-org/miyo-kado/commit/f63c6ea217fc9c392319976db8a311fada479aad))
+
 ## [1.4.1](https://github.com/MMoMM-org/miyo-kado/compare/1.4.0...1.4.1) (2026-11-11)
 
 ### Bug Fixes
