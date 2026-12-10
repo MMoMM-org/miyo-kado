@@ -77,7 +77,7 @@ Builds every part of the new definition tree, one area per task, each fully test
   4. Validate: scoped tests, full validation command
   5. Success: defects 1, 2, 3 fixed; key management parity `[ref: SDD/Acceptance Criteria; F4]`
 
-- [ ] **T2.4 Permission test page** `[activity: frontend-ui]`
+- [x] **T2.4 Permission test page** `[activity: frontend-ui]`
 
   1. Prime: `src/settings/tabs/DryRunTab.ts` (`DryRunState`, `rerender`, `recompute`), `SettingPage` type `[ref: SDD/Architecture Decisions; ADR-3]`
   2. Test (RED), on `pages/PermissionTestPage.ts`:
