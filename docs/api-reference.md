@@ -51,7 +51,7 @@ Per-IP, fixed-window rate limiting. Every response includes rate-limit headers (
 
 **The MCP handshake has its own budget.** An `initialize` request is counted in a separate per-IP bucket with a floor of **30 requests per window** (a higher configured cap wins). The runtime opens its MCP connections once at session start and does not retry them, so a throttled handshake costs that session every Kado tool for its whole lifetime — where a throttled tool call costs it a few seconds. The separate bucket means a burst of `kado-read`s cannot lock out the next session's connect. Handshakes are still bounded, so the pre-auth endpoint is not unlimited.
 
-**Limits:** configurable in the General settings tab — **default 20 requests per 5-second window per IP**. Both the request cap and the window length can be tuned, and changes apply live (no server restart). Set the request cap to **`0` to disable throttling entirely**; when disabled the server skips counting and omits all `RateLimit-*` headers. The `RateLimit-Reset` / `Retry-After` values scale with the configured window.
+**Limits:** configurable in the **Server** section of Kado's settings — **default 20 requests per 5-second window per IP**. Both the request cap and the window length can be tuned, and changes apply live (no server restart). Set the request cap to **`0` to disable throttling entirely**; when disabled the server skips counting and omits all `RateLimit-*` headers. The `RateLimit-Reset` / `Retry-After` values scale with the configured window.
 
 **Exceeded response** (HTTP 429):
 
@@ -59,7 +59,7 @@ Per-IP, fixed-window rate limiting. Every response includes rate-limit headers (
 {"error": "Too many requests"}
 ```
 
-Pushbacks are not written to the audit log — that log records gate decisions, and the throttle rejects a request before it reaches the permission chain. With **debug logging** enabled (General settings tab) each 429 emits a console line instead:
+Pushbacks are not written to the audit log — that log records gate decisions, and the throttle rejects a request before it reaches the permission chain. With **Debug logging** enabled (**Developer** section of Kado's settings) each 429 emits a console line instead:
 
 ```
 [Kado] Rate limit exceeded {"ip":"127.0.0.1","bucket":"default","method":"POST","path":"/mcp","count":21,"max":20,"windowMs":5000,"retryAfterSeconds":3}
@@ -832,7 +832,7 @@ Rename or move a file in the vault. Uses `app.fileManager.renameFile`, the only 
 `kado-rename` is **only registered** when renaming can complete without user interaction. Obsidian shows a blocking "update links?" confirmation dialog during a rename when its **Settings → Files and links → Automatically update internal links** option is off — an AI caller cannot answer that dialog, so the rename would hang. Kado therefore registers the tool only when:
 
 - Obsidian's **"Automatically update internal links" is ON** (recommended — renames are silent and reliable), **or**
-- the Kado setting **"Enable rename when auto-update-links is off"** is ON (General tab; off by default, requires an explicit confirmation). Kado never changes the Obsidian setting itself.
+- the Kado setting **"Enable rename when auto-update-links is off"** is ON (**Rename** section of Kado's settings; off by default, requires an explicit confirmation). Kado never changes the Obsidian setting itself.
 
 When neither holds, `kado-rename` does not appear in `tools/list`. The check is re-evaluated on every request, so toggling either setting takes effect on the next tool call (no server restart needed).
 
@@ -2055,4 +2055,4 @@ permission chain: a denied note returns `FORBIDDEN` (audited with gate `tag-acce
 the new content; a folder rename requires every contained note to pass. `file` operations are not affected.
 Tag-rule denials always carry the same message (`"Access denied by tag rules."`, or a fixed folder-rename
 message) whether the note is missing, untagged or carries a denied tag, so a key learns nothing about notes
-it may not access. The detailed reason is shown in the Permission Test and the debug log. If neither level has tags configured, all tags are accessible. If both have tags, only the intersection is permitted.
+it may not access. The detailed reason is shown on the Permission test sub-page and in the debug log. If neither level has tags configured, all tags are accessible. If both have tags, only the intersection is permitted.

@@ -119,14 +119,14 @@ Result: Calendar only  -- key restricts further
 
 ### Edge Case: Global Security Changed After Key Config
 
-If you grant a key a permission (e.g. `Note: Update` on `allowed/**`), and later **remove** that permission from Global Security:
+If you grant a key a permission (e.g. `Note: Update` on `allowed/**`), and later **remove** that permission from Global security:
 
 1. **The key's stored config is not rewritten.** Each scope stores only its own values -- cross-referencing happens at render time.
 2. **The UI shows a greyed-out checkbox** on the stale permission so you can see it was granted but is no longer available globally.
 3. **At runtime, the enforcement engine denies the request.** Global wins -- `key.update=true AND global.update=false` -> denied.
 4. **If you re-enable the permission globally**, the key's previous selection becomes active again automatically.
 
-You can safely tighten Global Security without touching individual keys -- restrictions propagate immediately at runtime.
+You can safely tighten Global security without touching individual keys -- restrictions propagate immediately at runtime.
 
 ## Key Properties to Remember
 
@@ -169,7 +169,7 @@ Example lines:
 
 `failed`, `code` and `reason` are available from Kado 1.5.0.
 
-When the log reaches **Max log size** (configured in the General tab), the file is rotated (`kado-audit.log.1`, `.2`, ...) and older rotations beyond **Retained logs** are deleted.
+When the log reaches **Max log size** (configured in the **Audit logging** section of Kado's settings), the file is rotated (`kado-audit.log.1`, `.2`, ...) and older rotations beyond **Max retained logs** are deleted.
 
 ## Status Bar Indicator
 

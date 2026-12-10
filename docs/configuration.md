@@ -1,36 +1,56 @@
 # Configuration Guide
 
-Settings are in **Settings > MiYo Kado** with these tabs: General, Global Security, Permission Test, and one tab per API key.
+Settings are in **Settings > MiYo Kado** (the 門 icon in the settings sidebar). Requires Obsidian 1.14 or newer. The page shows, from top to bottom:
+
+- the server **Status** and the **Enable** toggle,
+- the sections **Server**, **API keys**, **Rename**, **Audit logging**, **Developer** and **Backup & restore**,
+- the sub-pages **Global security** and **Permission test**.
+
+Each key in the **API keys** section opens its own sub-page. Sub-pages open inside the settings window; go back to return to the main page.
+
+**Settings are searchable.** Type into the search field of Obsidian's settings (for example `port`, `audit`, `blacklist`, `token` or `dry run`) to find a Kado setting, including the rows on the sub-pages. The secret value of an API key is never part of the search.
 
 For installation, see [Installation](installation.md). For connecting your AI client, see [Client Setup](client-setup.md).
 
-## General Tab
+## General settings
+
+> **TODO (#137):** screenshot shows the old tab layout.
 
 <p align="center">
-  <img src="../assets/settings-general.png" alt="MiYo Kado General settings tab" width="560" />
+  <img src="../assets/settings-general.png" alt="MiYo Kado general settings" width="560" />
 </p>
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Server enabled | Off | Start/stop the MCP server |
-| Host | `127.0.0.1` | Bind address |
-| Port | `23026` | TCP port |
-| Connection type | `local` | `local` (127.0.0.1) or `public` (0.0.0.0) |
-| Rate limit (requests per window) | `20` | Max requests per IP per window. `0` disables throttling. Applies live. |
-| Rate limit window (seconds) | `5` | Length of the rate-limit window. Applies live. |
-| Audit logging | On | Enable NDJSON audit log ([format details](how-it-works.md#audit-log)) |
-| Log directory | `logs` | Vault-relative path for log files |
-| Max log size | 10 MB | Triggers rotation |
-| Retained logs | 3 | Number of rotated files to keep |
+| Setting | Section | Default | Description |
+|---------|---------|---------|-------------|
+| Status | -- | -- | Shows `Running on <host>:<port>` or `Stopped` |
+| Enable | -- | Off | Start/stop the MCP server |
+| Connection type | Server | `local` | `local` (127.0.0.1) or `public`. Locked while the server is running. |
+| Bind address | Server | `127.0.0.1` | Shown for `public` while the server is stopped: `0.0.0.0` (all interfaces) or `127.0.0.1` |
+| Port | Server | `23026` | TCP port, 1–65535. Locked while the server is running. |
+| Rate limit (requests per window) | Server | `20` | Max requests per IP per window. `0` disables throttling. Applies live. |
+| Rate limit window (seconds) | Server | `5` | Length of the rate-limit window. Applies live. |
+| Enable rename when auto-update-links is off | Rename | Off | Shown only when Obsidian's "Automatically update internal links" is off; see [`kado-rename`](api-reference.md#tool-kado-rename). With auto-update on, the section only states that renaming is enabled. |
+| Rename timeout | Rename | 60 s | Shown when the option above is on |
+| Enable audit logging | Audit logging | On | Enable NDJSON audit log ([format details](how-it-works.md#audit-log)) |
+| Log directory | Audit logging | `logs` | Vault-relative path for log files |
+| Log filename | Audit logging | `kado-audit.log` | Name of the current log file |
+| Max log size | Audit logging | 10 MB | Triggers rotation |
+| Max retained logs | Audit logging | 3 | Number of rotated files to keep |
+| View audit log | Audit logging | -- | Opens the log; shown while audit logging is on |
+| Debug logging | Developer | Off | Verbose console output ([debug logging](debug-logging.md)) |
 
-## Global Security Tab
+The **API keys** section is described in [API key management](#api-key-management), **Backup & restore** in [Backup & restore](#backup--restore).
+
+## Global security
+
+> **TODO (#137):** screenshot shows the old tab layout.
 
 <!-- SCREENSHOT-TODO(#137): retake settings-global-security.png — show the "Tag rules" section (Only/Never notes tagged) and "Search tags" -->
 <p align="center">
-  <img src="../assets/settings-global-security.png" alt="MiYo Kado Global Security settings tab" width="560" />
+  <img src="../assets/settings-global-security.png" alt="MiYo Kado Global security sub-page" width="560" />
 </p>
 
-The global security scope defines what is **eligible** for access across all API keys. No key can exceed these boundaries.
+Open the **Global security** sub-page at the bottom of Kado's settings. The global security scope defines what is **eligible** for access across all API keys. No key can exceed these boundaries. The page holds **Access mode**, the **Open notes** toggles, **Paths**, **Tag rules** and **Search tags**; in blacklist mode with no rules it shows the warning "Blacklist with no rules grants full access".
 
 ### Access Mode
 
@@ -123,7 +143,7 @@ How operations are checked:
 | folder rename | **every** note in the folder must pass |
 | search, list, graph, graph audit, open notes | notes that fail are left out of the results (and out of `listTags` counts and `listDir` child counts) |
 
-Denials come back as `FORBIDDEN` with one fixed message, whatever the reason -- the assistant is never told which tag blocked a note, which note in a folder blocked a rename, or whether a hidden note exists. The audit log records the gate name `tag-access`; the **Permission Test** shows the detailed reason. One thing cannot be hidden: a refused folder rename tells the assistant that the folder holds *some* note it may not access (never which one).
+Denials come back as `FORBIDDEN` with one fixed message, whatever the reason -- the assistant is never told which tag blocked a note, which note in a folder blocked a rename, or whether a hidden note exists. The audit log records the gate name `tag-access`; the **Permission test** shows the detailed reason. One thing cannot be hidden: a refused folder rename tells the assistant that the folder holds *some* note it may not access (never which one).
 
 **Example -- an employer key in a flat, tag-organised vault:** give the key the path `**` with the permissions you want, set **Only notes tagged** to `Work`, and disable `file.read`. The key then sees and edits only notes tagged `#Work` (including `#Work/...`); new notes it creates must carry `#Work`. Add `Private` to **Never notes tagged** to carve out exceptions.
 
@@ -146,20 +166,33 @@ Tags listed in **Only notes tagged** (global or key) are added to the search tag
 
 ## API Key Management
 
+> **TODO (#137):** screenshot shows the old tab layout.
+
 <!-- SCREENSHOT-TODO(#137): retake settings-api-key.png — show the key's "Tag rules" section and "Search tags" -->
 <p align="center">
-  <img src="../assets/settings-api-key.png" alt="MiYo Kado API Key settings tab" width="560" />
+  <img src="../assets/settings-api-key.png" alt="MiYo Kado API key sub-page" width="560" />
 </p>
 
-Each API key is an independent access credential with its own scope.
+Each API key is an independent access credential with its own scope. The **API keys** section lists every key; click a key to open its sub-page. A switched-off key shows **Disabled** next to its name.
+
+A key's sub-page has these parts:
+
+- **Key management** -- **Enabled**, **Key name**, the **API key** value with **Copy**, and **Regenerate key**
+- **Permissions** -- **Access mode**, **Active note** and **Other open notes**
+- **Paths**, **Tag rules** and **Search tags** -- see [Key permissions](#key-permissions)
+- **Danger zone** -- **Delete API key**
 
 ### Creating a Key
 
 1. Open **Settings > MiYo Kado**
-2. Click **Create API Key** in the General tab
-3. Set a descriptive label
+2. Click **Create API key** in the **API keys** section. A key named "New key" appears in the list.
+3. Click the key to open its sub-page and enter a descriptive **Key name** (saved when you leave the field or press Enter)
 4. Configure paths and permissions (subset of global security)
-5. Copy the key ID -- this is the Bearer token for MCP clients
+5. **Copy** the **API key** value -- this is the Bearer token for MCP clients
+
+### Switching a Key Off and On
+
+The **Enabled** toggle at the top of a key's sub-page switches the key off without deleting it. Requests with a switched-off key are refused, the **API keys** list shows the key as **Disabled**, and the status bar counts only enabled keys. Switch it on again to restore access with the same token and permissions.
 
 ### Where Keys Are Stored
 
@@ -183,20 +216,22 @@ For details on how global and key scopes intersect, see [How It Works -- Scope I
 
 ### Regenerating a Key
 
-Click **Regenerate** to replace the secret. The old key is immediately invalidated. Connected clients will need the new value.
+Click **Regenerate** in the **Regenerate key** row to replace the secret. You stay on the key's sub-page. The old key is immediately invalidated. Connected clients will need the new value.
 
 ### Deleting a Key
 
-Click **Delete API key** in the danger zone. This cannot be undone.
+Click **Delete key** in the **Delete API key** row of the **Danger zone**. This cannot be undone.
 
-## Permission Test Tab
+## Permission test
+
+> **TODO (#137):** screenshot shows the old tab layout.
 
 <!-- SCREENSHOT-TODO(#137): retake settings-permission-test-denied.png — ideally a denial with deciding gate tag-access -->
 <p align="center">
-  <img src="../assets/settings-permission-test-denied.png" alt="MiYo Kado Permission Test settings tab showing a DENIED result with the deciding gate and reason" width="560" />
+  <img src="../assets/settings-permission-test-denied.png" alt="MiYo Kado Permission test sub-page showing a DENIED result with the deciding gate and reason" width="560" />
 </p>
 
-Configuring whitelists, blacklists, and per-datatype CRUD flags across a global scope and each key's scope is easy to get subtly wrong. The **Permission Test** tab lets you check the outcome before an assistant ever connects — it runs the *same* permission chain the live tools use, purely in memory. Nothing is read from or written to the vault.
+Configuring whitelists, blacklists, and per-datatype CRUD flags across a global scope and each key's scope is easy to get subtly wrong. The **Permission test** sub-page (at the bottom of Kado's settings) lets you check the outcome before an assistant ever connects — it runs the *same* permission chain the live tools use, purely in memory. Nothing is read from or written to the vault.
 
 Pick:
 
@@ -213,21 +248,23 @@ The search-tag field is an independent readout: it reports whether the tag is wi
 
 ## Backup & Restore
 
+> **TODO (#137):** screenshot shows the old tab layout.
+
 <p align="center">
   <img src="../assets/settings-backup-restore.png" alt="MiYo Kado Backup & restore section with Export and Import buttons" width="560" />
 </p>
 
-The **General** tab has a Backup & restore section for moving your whole configuration between vaults or machines and recovering from mistakes.
+The **Backup & restore** section of Kado's settings is for moving your whole configuration between vaults or machines and recovering from mistakes.
 
 ### Export
 
-**Export config** downloads the entire configuration — server settings, global security scope, every API key, and audit settings — as a single `kado-config.json` file.
+**Export configuration** downloads the entire configuration — server settings, global security scope, every API key, and audit settings — as a single `kado-config.json` file.
 
 > ⚠️ **The export contains your API key secrets** (the `kado_…` values are the bearer tokens clients authenticate with). Treat the file like a password: store it securely, and never commit it or share it. This is deliberate — a backup has to include the secrets so a restore reconnects your existing clients without reconfiguring them.
 
 ### Import
 
-**Import config** opens a file picker, validates the file, then shows a chooser so you restore exactly what you want:
+**Import configuration** opens a file picker, validates the file, then shows a chooser so you restore exactly what you want:
 
 <p align="center">
   <img src="../assets/settings-import-dialogue.png" alt="MiYo Kado import dialog with per-section toggles for general settings, global security, and each API key" width="480" />
