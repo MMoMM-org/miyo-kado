@@ -48,7 +48,7 @@ Puts the typings, the test harness, the key identity, the single write path and 
   4. Validate: `npm test`, `npm run typecheck:test` green
   5. Success: later tasks can build definitions and assert on them without Obsidian's real UI `[ref: SDD/Architecture Decisions; ADR-6]`
 
-- [ ] **T1.3 Stable non-secret key ref** `[activity: domain-modeling]`
+- [x] **T1.3 Stable non-secret key ref** `[activity: domain-modeling]`
 
   1. Prime: `src/types/canonical.ts` (`ApiKeyConfig`, `createDefaultApiKeyConfig`), `src/core/config-normalize.ts`, `src/core/config-manager.ts` (`generateApiKey`), `src/core/config-portability.ts` (`exportConfig`, `parseImport`, `applyImport`) `[ref: SDD/Data Storage Changes; ADR-2]`
   2. Test (RED): new keys get a ref matching `^k_[0-9a-z]{12}$`; load backfills missing refs and replaces duplicate refs, leaving other fields untouched; regenerate (id change) keeps the ref; export includes the ref; import keeps a non-colliding ref and regenerates a colliding one; a ref never equals or contains the secret; auth/gates do not read it
@@ -56,7 +56,7 @@ Puts the typings, the test harness, the key identity, the single write path and 
   4. Validate: scoped tests, then full validation command
   5. Success: PRD F4.1–F4.2 foundation (stable identity across regenerate/rename) `[ref: PRD/F4.1, F4.2]`
 
-- [ ] **T1.4 SettingsBindings and effects** `[activity: domain-modeling]`
+- [x] **T1.4 SettingsBindings and effects** `[activity: domain-modeling]`
 
   1. Prime: `research.md` inventory (General, Global security, API key rows), `src/settings/tabs/GeneralTab.ts` validation and side effects, `src/main.ts` (`saveSettings`, `syncServerStatusBar`, server start/stop), Hashi `src/settings/settingValues.ts` `[ref: SDD/Internal API Changes; SDD/Implementation Examples; ADR-1]`
   2. Test (RED), on `src/settings/bindings.ts` with a fake host:

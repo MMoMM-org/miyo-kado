@@ -41,6 +41,7 @@
 | 2026-12-10 | Decomposition tier: Incremental (recommended Incremental) | Classifier rule 1: component_count ≈ 10 ≥ 2 |
 | 2026-12-10 | Model tier: hard (recommended hard) | Classifier rule 3: novel_pattern = true (SettingsBindings effect table), high_risks = 1, adr_count = 6 |
 | 2026-12-10 | Plan written | 4 phases: foundations (typings, mock, key ref, bindings, icon) → definition builders → cut-over → docs/live/release; no parallel tasks (one working tree) |
+| 2026-12-10 | T1.4 review: overlapping `set` rollback accepted | A failed save restores the whole-config snapshot taken at its start, which can also revert an overlapping write; only on a disk write failure, so accepted and documented rather than serialising `set` |
 
 ## Context
 
