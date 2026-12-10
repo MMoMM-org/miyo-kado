@@ -31,7 +31,7 @@
 		"@types/node": "^22.0.0",
 		"conventional-changelog-conventionalcommits": "^9.3.1",
 		"esbuild": "0.28.2",
-		"eslint-plugin-obsidianmd": "0.4.2",
+		"eslint-plugin-obsidianmd": "0.6.0",
 		"globals": "17.13.0",
 		"jiti": "2.7.0",
 		"jsdom": "^30.0.1",
