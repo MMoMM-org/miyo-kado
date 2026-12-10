@@ -1,6 +1,6 @@
 /**
  * DryRunResult — the Permission test verdict readout (#83; split out of
- * DryRunTab.ts in spec 011 T3.2 so the form and the result each have one job).
+ * DryRunForm.ts in spec 011 T3.2 so the form and the result each have one job).
  *
  * Runs the real permission chain and tag access policy via runDryRun (no
  * duplicated logic, read-only, never writes to the vault) and renders
@@ -18,7 +18,7 @@ import type {ApiKeyConfig, KadoConfig} from '../../types/canonical';
 import {hasTagRules} from '../../core/tag-access';
 import {normalizeFrontmatterTags} from '../../core/note-tags';
 import {createNoteTagSource} from '../../obsidian/note-tag-source';
-import type {DryRunEnv, DryRunState} from './DryRunTab';
+import type {DryRunEnv, DryRunState} from './DryRunForm';
 
 /** Renders the verdict + tag-scope readout into the (static) result container. */
 export function renderDryRunResult(resultEl: HTMLElement, env: DryRunEnv, state: DryRunState): void {

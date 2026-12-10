@@ -3,7 +3,7 @@
  * tab's Permission Test panel at the Phase 3 cut-over).
  *
  * An imperative SettingPage hosting the existing dry-run form renderer
- * (tabs/DryRunTab.ts), because its live verdict does not fit a list of
+ * (pages/DryRunForm.ts), because its live verdict does not fit a list of
  * definitions. Obsidian calls the `page` factory on every open, so the form
  * state is not kept on the page: the settings tab owns one DryRunState and
  * passes it in, and a reopened page shows the same values and result.
@@ -14,7 +14,7 @@ import {SettingPage} from 'obsidian';
 import type {SettingDefinitionPage} from 'obsidian';
 import type {BindingKey} from '../bindings';
 import type {DefinitionContext} from '../definitions/context';
-import {mountDryRunForm, type DryRunEnv, type DryRunState} from '../tabs/DryRunTab';
+import {mountDryRunForm, type DryRunEnv, type DryRunState} from './DryRunForm';
 
 const PAGE_NAME = 'Permission test';
 /**

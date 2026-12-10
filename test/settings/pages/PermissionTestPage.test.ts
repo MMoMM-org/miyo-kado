@@ -11,7 +11,7 @@ import {describe, it, expect, beforeEach, afterEach} from 'vitest';
 import type {SettingDefinitionPage} from 'obsidian';
 import {AbstractInputSuggest, SettingPage} from '../../__mocks__/obsidian';
 import {buildPermissionTestPage} from '../../../src/settings/pages/PermissionTestPage';
-import {createDryRunState, type DryRunState} from '../../../src/settings/tabs/DryRunTab';
+import {createDryRunState, type DryRunState} from '../../../src/settings/pages/DryRunForm';
 import {openPage} from '../definition-tree';
 import {makeApiKey} from '../helpers';
 import {makeContext, type ContextFixture} from '../definitions/context-fixture';

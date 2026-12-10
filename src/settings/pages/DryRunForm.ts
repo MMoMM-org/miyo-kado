@@ -1,5 +1,5 @@
 /**
- * DryRunTab — the "Permission test" form (#83), mounted by the declarative
+ * DryRunForm — the "Permission test" form (#83), mounted by the declarative
  * Permission test page (spec 011, ADR-3; pages/PermissionTestPage.ts).
  *
  * Lets the user pick a key + operation + data type + path (+ optional note tags

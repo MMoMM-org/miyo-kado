@@ -21,7 +21,7 @@ import {buildSecurityPage, SECURITY_KEYS_REQUIRING_UPDATE} from './definitions/s
 import {apiKeyRequiresUpdate, buildApiKeysList} from './definitions/api-key';
 import {browserJsonFileIo} from './definitions/json-file';
 import {buildPermissionTestPage} from './pages/PermissionTestPage';
-import {createDryRunState, type DryRunState} from './tabs/DryRunTab';
+import {createDryRunState, type DryRunState} from './pages/DryRunForm';
 import {KADO_ICON_ID} from './kado-icon';
 
 const READ_FAILED = 'Import failed: could not read the file';
