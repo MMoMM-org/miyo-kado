@@ -250,7 +250,7 @@ src/core/config-normalize.ts       # MODIFY: backfill ApiKeyConfig.ref
 src/core/config-manager.ts         # MODIFY: generateApiKey sets ref; export generateKeySecret()
 src/core/config-portability.ts     # MODIFY: keep ref; regenerate on collision
 src/types/canonical.ts             # MODIFY: ApiKeyConfig.ref, createDefaultApiKeyConfig
-esbuild.config.mjs, .releaserc.json  # MODIFY: legalComments inline; THIRD_PARTY_NOTICES.md release asset (ADR-4)
+esbuild.config.mjs, .releaserc.json  # MODIFY: legalComments inline; THIRD_PARTY_NOTICES.md release asset (ADR-4, voluntary attribution)
 src/main.ts                        # MODIFY: register icon, update() on external change, settings field, status bar sync
 styles.css                         # MODIFY: delete kado-tab-*, kado-hidden, unused classes; header row CSS
 test/__mocks__/obsidian.ts         # MODIFY: SettingTab/PluginSettingTab declarative surface, SettingPage, addIcon
@@ -524,7 +524,7 @@ Not applicable.
   - Rationale: no redesign of security editors; form keeps state and focus.
   - Trade-offs: those rows are found by name only; render rows call `refreshDomState()`/`update()` themselves.
   - User confirmed: 2026-12-10
-- [x] **ADR-4 Sidebar icon:** the 門 outline (U+9580) from Noto Sans JP Regular 2.004 (OFL-1.1, notofonts/noto-cjk `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf`), produced exactly like Hashi's 橋 icon (miyo-tomo-hashi `src/settings/hashiIcon.ts`, spec 007 ADR-7): fontTools RecordingPen through a TransformPen scaling the glyph box uniformly into 4–96 of a 0–100 box, centred, y flipped, one decimal, absolute commands; embedded as `<path fill="currentColor" stroke="none" d="…"/>` in `src/settings/kado-icon.ts`, registered via `addIcon('kado-gate', …)` (injectable `add` for tests); attribution in the file header and a new `THIRD_PARTY_NOTICES.md` (OFL text verbatim). The path is generated once (script not part of the build). The bundle keeps a `/*!` OFL notice (copyright, licence name, URL; esbuild `legalComments: 'inline'`), and `THIRD_PARTY_NOTICES.md` (full OFL text) is attached to each GitHub release.
+- [x] **ADR-4 Sidebar icon:** the 門 outline (U+9580) from Noto Sans JP Regular 2.004 (OFL-1.1, notofonts/noto-cjk `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf`), produced exactly like Hashi's 橋 icon (miyo-tomo-hashi `src/settings/hashiIcon.ts`, spec 007 ADR-7): fontTools RecordingPen through a TransformPen scaling the glyph box uniformly into 4–96 of a 0–100 box, centred, y flipped, one decimal, absolute commands; embedded as `<path fill="currentColor" stroke="none" d="…"/>` in `src/settings/kado-icon.ts`, registered via `addIcon('kado-gate', …)` (injectable `add` for tests); attribution in the file header and a new `THIRD_PARTY_NOTICES.md` (OFL text verbatim). The path is generated once (script not part of the build). The icon is a graphic made from the font's outline, not a modified version of the font, so the OFL's conditions do not apply and no acknowledgement is required (OFL-FAQ 1.1, 1.1.1, 1.1.2). The attribution is voluntary courtesy: the bundle keeps a `/*!` line (copyright, licence name, URL; esbuild `legalComments: 'inline'`), and `THIRD_PARTY_NOTICES.md` is attached to each GitHub release.
   - Rationale: exact glyph, theme colour, no system-font dependency; identical procedure across MiYo plugins.
   - Trade-offs: attribution file; path data in source.
   - User confirmed: 2026-12-10

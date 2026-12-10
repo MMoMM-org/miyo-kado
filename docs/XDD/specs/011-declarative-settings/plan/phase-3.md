@@ -42,7 +42,7 @@ Swaps the registered tab to the declarative shell and removes the old UI.
      - `DryRunState` lives on the tab and survives `update()` `[ref: PRD/F3.4]`
      - status bar click still opens Kado's settings
   3. Implement: rewrite `SettingsTab.ts` as the thin shell; `main.ts` implements `SettingsHost` (save, start/stop server, status bar sync, `isServerRunning`, `alwaysUpdateLinks`, settings reassignment on import); remove `onRedisplay`/`onSwitchTab`; `syncServerStatusBar` counts only enabled keys (`apiKeys.filter(k => k.enabled).length`, PRD F4.4 "switched off or on"; found in T1.4) with a test; `setControlValue` calls `update()` after keys in `KEYS_REQUIRING_UPDATE` (exported by definitions/general.ts, today `server.enabled`; union with `SECURITY_KEYS_REQUIRING_UPDATE` from definitions/security.ts, `security.listMode`, and `apiKeyRequiresUpdate(key)` from definitions/api-key.ts; the tab implements `DefinitionContext.createApiKey` via `ConfigManager.generateApiKey`, so the Status render row refreshes; T2.1) with a test; a rejected `set` shows its message as a Notice
-  4. Validate: full validation command; `npm run build` then `rg -c 'Open Font License' build/main.js` ≥ 1 (OFL notice survives once the icon is imported; T1.5 review)
+  4. Validate: full validation command; `npm run build` then `rg -c 'Open Font License' build/main.js` ≥ 1 (the voluntary attribution survives once the icon is imported; T1.5 review — not a licence requirement, OFL-FAQ 1.1)
   5. Success: the declarative tab is the registered one `[ref: SDD/Acceptance Criteria; F1, F2, F3]`
 
 - [ ] **T3.2 Remove the old UI and re-enable lint** `[activity: frontend-ui]`
