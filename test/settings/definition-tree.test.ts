@@ -10,6 +10,7 @@ import {
 	findById,
 	findByName,
 	findGroupByHeading,
+	getByName,
 	isGroup,
 	isPage,
 	openPage,
@@ -31,6 +32,7 @@ function sampleTree(pageFactory = vi.fn(() => new FactoryPage() as never)): Sett
 			heading: 'Server',
 			id: 'server-group',
 			items: [
+				// The mock's PluginSettingTab treats keys as flat property names (Kado's tab overrides with dot-path bindings).
 				{name: 'Port', control: {type: 'number', key: 'server.port'}},
 				{type: 'page', name: 'Advanced', id: 'advanced', items: [{name: 'Deep row', id: 'deep'}]},
 			],
@@ -92,6 +94,22 @@ describe('findByName / findById / findGroupByHeading', () => {
 	});
 });
 
+describe('getByName', () => {
+	it('returns the single match', () => {
+		expect(getByName(sampleTree(), 'Deep row')).toMatchObject({id: 'deep'});
+	});
+
+	it('throws with the count when nothing matches', () => {
+		expect(() => getByName(sampleTree(), 'Nope')).toThrow(/Expected exactly one.*"Nope".*found 0/);
+	});
+
+	it('throws with the count when several items match', () => {
+		const tree: SettingDefinitionItem[] = [{name: 'Dup'}, {type: 'group', items: [{name: 'Dup'}]}];
+
+		expect(() => getByName(tree, 'Dup')).toThrow(/found 2/);
+	});
+});
+
 describe('renderRow', () => {
 	it('runs the render callback into a sandbox Setting and returns its cleanup', () => {
 		const cleanup = vi.fn();
@@ -111,6 +129,12 @@ describe('renderRow', () => {
 		expect(result.setting.controlEl.textContent).toBe('dot');
 		expect(result.containerEl.contains(result.setting.settingEl)).toBe(true);
 		expect(cleanup).toHaveBeenCalledTimes(1);
+	});
+
+	it('sets the row description before rendering when the definition has one', () => {
+		const result = renderRow({name: 'Described', desc: 'Helpful text', render: () => undefined});
+
+		expect(result.setting.descEl.textContent).toBe('Helpful text');
 	});
 
 	it('sets the row name before rendering and allows no cleanup', () => {

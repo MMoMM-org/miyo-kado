@@ -4,7 +4,7 @@
  * mock, so its tab, page, icon and row shapes must match the 1.16 typings.
  */
 
-import {describe, it, expect} from 'vitest';
+import {describe, it, expect, vi} from 'vitest';
 import {
 	addIcon,
 	App,
@@ -32,15 +32,36 @@ function makeTab(settings?: Record<string, unknown>): {tab: TestTab; plugin: Plu
 }
 
 describe('PluginSettingTab declarative surface', () => {
-	it('keeps the subclass icon and exposes update/refreshDomState as spies', () => {
+	it('keeps the subclass icon and lets tests spy on update/refreshDomState', () => {
 		const {tab} = makeTab();
+		const update = vi.spyOn(tab, 'update');
+		const refresh = vi.spyOn(tab, 'refreshDomState');
 
 		tab.update();
 		tab.refreshDomState();
 
 		expect(tab.icon).toBe('kado-gate');
-		expect(tab.update).toHaveBeenCalledTimes(1);
-		expect(tab.refreshDomState).toHaveBeenCalledTimes(1);
+		expect(update).toHaveBeenCalledTimes(1);
+		expect(refresh).toHaveBeenCalledTimes(1);
+	});
+
+	it('runs a subclass override of update/refreshDomState instead of shadowing it', () => {
+		const calls: string[] = [];
+		class OverridingTab extends PluginSettingTab {
+			update(): void {
+				calls.push('update');
+			}
+			refreshDomState(): void {
+				calls.push('refresh');
+			}
+		}
+		const app = new App();
+		const tab = new OverridingTab(app, new Plugin(app));
+
+		tab.update();
+		tab.refreshDomState();
+
+		expect(calls).toEqual(['update', 'refresh']);
 	});
 
 	it('update() stores getSettingDefinitions() in settingItems', () => {
@@ -82,6 +103,19 @@ describe('PluginSettingTab declarative surface', () => {
 
 		expect(() => tab.display()).not.toThrow();
 		expect(() => tab.hide()).not.toThrow();
+	});
+});
+
+describe('Plugin.addSettingTab', () => {
+	it('stays a spy and populates settingItems like Obsidian does on registration', () => {
+		const {tab, plugin} = makeTab();
+		const items = [{name: 'Row'}];
+		tab.getSettingDefinitions = () => items;
+
+		plugin.addSettingTab(tab);
+
+		expect(plugin.addSettingTab).toHaveBeenCalledWith(tab);
+		expect(tab.settingItems).toBe(items);
 	});
 });
 

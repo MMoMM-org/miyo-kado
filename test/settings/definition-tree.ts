@@ -40,19 +40,37 @@ export function walkItems(items: readonly SettingDefinitionItem[]): SettingDefin
 	return items.flatMap((item) => [item, ...walkItems(childrenOf(item))]);
 }
 
-/** First definition or page (depth-first) whose `name` matches. */
+/**
+ * First definition or page (depth-first, whole tree) whose `name` matches.
+ * Names repeat across per-key pages, so scope with `page.items` for those.
+ */
 export function findByName(items: readonly SettingDefinitionItem[], name: string): SettingDefinitionItem | undefined {
 	return walkItems(items).find((item) => 'name' in item && item.name === name);
 }
 
-/** First item of any kind (depth-first) whose `id` matches. */
+/**
+ * First item of any kind (depth-first, whole tree) whose `id` matches.
+ * Scope with `page.items` for per-key pages.
+ */
 export function findById(items: readonly SettingDefinitionItem[], id: string): SettingDefinitionItem | undefined {
 	return walkItems(items).find((item) => item.id === id);
 }
 
-/** First group or list (depth-first) whose `heading` matches. */
+/**
+ * First group or list (depth-first, whole tree) whose `heading` matches.
+ * Scope with `page.items` for per-key pages.
+ */
 export function findGroupByHeading(items: readonly SettingDefinitionItem[], heading: string): SettingDefinitionGroup | undefined {
 	return walkItems(items).filter(isGroup).find((group) => group.heading === heading);
+}
+
+/** Like findByName but throws unless exactly one item matches, to catch ambiguous fixtures. */
+export function getByName(items: readonly SettingDefinitionItem[], name: string): SettingDefinitionItem {
+	const matches = walkItems(items).filter((item) => 'name' in item && item.name === name);
+	if (matches.length !== 1) {
+		throw new Error(`Expected exactly one item named "${name}", found ${matches.length}`);
+	}
+	return matches[0] as SettingDefinitionItem;
 }
 
 export interface RenderedRow {
@@ -72,6 +90,7 @@ export function renderRow(item: SettingDefinitionRender): RenderedRow {
 	const containerEl = augmentEl(document.createElement('div'));
 	const group = new SettingGroup(containerEl);
 	const setting = new Setting(group.listEl);
+	// Mirrors Obsidian rendering the row's name/desc before render (to be confirmed in the live check).
 	setting.setName(item.name);
 	if (item.desc !== undefined) setting.setDesc(item.desc);
 	const result = item.render(

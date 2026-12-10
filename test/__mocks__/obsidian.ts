@@ -103,7 +103,10 @@ export class Plugin extends Component {
 	addRibbonIcon = vi.fn(() => document.createElement('div'));
 	addStatusBarItem = vi.fn(() => makeObsidianEl());
 	addCommand = vi.fn();
-	addSettingTab = vi.fn();
+	/** Spy that, like Obsidian, populates the tab's settingItems on registration. */
+	addSettingTab = vi.fn((tab: {update(): void}): void => {
+		tab.update();
+	});
 	registerDomEvent = vi.fn((el: HTMLElement, type: string, cb: (ev: Event) => void) => {
 		el.addEventListener(type, cb);
 	});
@@ -333,22 +336,23 @@ function makeObsidianEl(tag = 'div'): HTMLElement {
 /**
  * Declarative settings surface (Obsidian 1.13+, spec 011 ADR-6). Tests assert
  * on getSettingDefinitions() data, since the mock cannot render the real UI.
- * `update` and `refreshDomState` are instance spies: a subclass method of the
- * same name would be shadowed by them, which production tabs do not need.
+ * `update` and `refreshDomState` are prototype methods so subclass overrides
+ * run; tests observe them with vi.spyOn(tab, 'update').
  */
 export class SettingTab {
 	icon = '';
 	app: App;
 	containerEl = makeObsidianEl('div');
 	settingItems: SettingDefinitionItem[] = [];
-	update = vi.fn((): void => {
-		this.settingItems = this.getSettingDefinitions();
-	});
-	refreshDomState = vi.fn((): void => {});
 
 	constructor(app: App) {
 		this.app = app;
 	}
+
+	update(): void {
+		this.settingItems = this.getSettingDefinitions();
+	}
+	refreshDomState(): void {}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		return [];
