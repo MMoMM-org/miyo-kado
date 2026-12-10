@@ -222,8 +222,9 @@ function logDirectory(value: unknown): string {
 	return dir;
 }
 
-function listModeFromToggle(value: unknown): ListMode {
-	return bool(value, 'Access mode') ? 'whitelist' : 'blacklist';
+/** The Access mode dropdown value: exactly 'whitelist' or 'blacklist' (no booleans). */
+function listMode(value: unknown): ListMode {
+	return oneOf<ListMode>(value, ['whitelist', 'blacklist'], 'Access mode');
 }
 
 /** Port, connection type and bind address are locked while the server runs. */
@@ -337,8 +338,8 @@ const GLOBAL_BINDINGS: Record<GlobalBindingKey, Binding<KadoConfig>> = {
 		write: (c, v) => { c.debugLogging = bool(v, 'Debug logging'); },
 	},
 	'security.listMode': {
-		read: c => c.security.listMode === 'whitelist',
-		write: (c, v) => { c.security.listMode = listModeFromToggle(v); },
+		read: c => c.security.listMode,
+		write: (c, v) => { c.security.listMode = listMode(v); },
 	},
 	'security.allowActiveNote': {
 		read: c => c.security.allowActiveNote,
@@ -361,8 +362,8 @@ const KEY_BINDINGS: Record<KeyField, Binding<ApiKeyConfig>> = {
 		effect: host => host.syncServerStatusBar(),
 	},
 	listMode: {
-		read: k => k.listMode === 'whitelist',
-		write: (k, v) => { k.listMode = listModeFromToggle(v); },
+		read: k => k.listMode,
+		write: (k, v) => { k.listMode = listMode(v); },
 	},
 	allowActiveNote: {
 		read: k => k.allowActiveNote,

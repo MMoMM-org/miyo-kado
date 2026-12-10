@@ -3,10 +3,12 @@
  * blacklist zero-rules warning, Open notes, Paths, Tag rules and Search tags,
  * in that order.
  *
- * Access mode and the open-notes toggles are native controls keyed by
- * BindingKey. Their descriptions depend on the list mode and are computed when
- * the tree is built, so `security.listMode` is in
- * SECURITY_KEYS_REQUIRING_UPDATE. The path, tag rule and search tag editors
+ * Access mode (a whitelist/blacklist dropdown) and the open-notes toggles are
+ * native controls keyed by BindingKey. The open-notes descriptions and the
+ * warning depend on the list mode and are computed when the tree is built, so
+ * `security.listMode` is in SECURITY_KEYS_REQUIRING_UPDATE. Access mode's own
+ * description is static: Obsidian does not redraw the description of the row
+ * the user just changed, so the dropdown options name the mode instead. The path, tag rule and search tag editors
  * are render rows reusing the existing components (ADR-3); they write into the
  * config arrays through the shared scope-aware builders (scope-lists.ts) with
  * the unrestricted global scope.
@@ -14,7 +16,7 @@
 
 import type {SettingDefinitionItem, SettingDefinitionPage, SettingDefinitionRender} from 'obsidian';
 import type {BindingKey} from '../bindings';
-import type {SecurityConfig} from '../../types/canonical';
+import type {ListMode, SecurityConfig} from '../../types/canonical';
 import {hosted, type DefinitionContext} from './context';
 import {pathsList, searchTagsList, tagRulesRow, type ListScope} from './scope-lists';
 import {openNotesWording} from '../components/OpenNotesSection';
@@ -23,8 +25,8 @@ type Item = SettingDefinitionItem<BindingKey>;
 
 /**
  * Control keys whose change must be followed by `update()`: the list mode
- * words Access mode and the open-notes toggles (descriptions are static per
- * build) and drives the page status and warning row.
+ * words the open-notes toggles (descriptions are static per build) and drives
+ * the page status and warning row.
  */
 export const SECURITY_KEYS_REQUIRING_UPDATE: ReadonlySet<BindingKey> = new Set<BindingKey>(['security.listMode']);
 
@@ -32,13 +34,19 @@ export const SECURITY_KEYS_REQUIRING_UPDATE: ReadonlySet<BindingKey> = new Set<B
 const ALIASES = ['whitelist', 'blacklist', 'paths'];
 const WARNING = 'Blacklist with no rules grants full access';
 
+/** Access mode dropdown options (global page and key pages), keyed by ListMode. */
+export const ACCESS_MODE_OPTIONS: Record<ListMode, string> = {
+	whitelist: 'Whitelist: only listed paths and tags',
+	blacklist: 'Blacklist: everything except listed paths and tags',
+};
+
 export function buildSecurityPage(ctx: DefinitionContext): SettingDefinitionPage<BindingKey> {
 	return {
 		type: 'page',
 		name: 'Global security',
 		status: () => (isOpenBlacklist(security(ctx)) ? 'warning' : null),
 		items: [
-			accessModeRow(ctx),
+			accessModeRow(),
 			warningRow(ctx),
 			openNotesGroup(ctx),
 			...scopeLists(ctx, globalScope(ctx)),
@@ -66,11 +74,13 @@ function globalScope(ctx: DefinitionContext): ListScope {
 
 // ── Access mode / Open notes ──
 
-function accessModeRow(ctx: DefinitionContext): Item {
-	const desc = security(ctx).listMode === 'whitelist'
-		? 'Only listed paths and tags are accessible'
-		: 'Everything except listed paths and tags is accessible';
-	return {name: 'Access mode', desc, aliases: ALIASES, control: {type: 'toggle', key: 'security.listMode'}};
+function accessModeRow(): Item {
+	return {
+		name: 'Access mode',
+		desc: 'Which paths and tags a client may access',
+		aliases: ALIASES,
+		control: {type: 'dropdown', key: 'security.listMode', options: ACCESS_MODE_OPTIONS},
+	};
 }
 
 function warningRow(ctx: DefinitionContext): SettingDefinitionRender {

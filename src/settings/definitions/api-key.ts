@@ -8,7 +8,7 @@
  * Every callback looks the key up by ref at call time, so a page whose key was
  * removed meanwhile writes nowhere.
  *
- * Enabled, access mode and open notes are native controls bound to
+ * Enabled, access mode (dropdown) and open notes are native controls bound to
  * `key:<ref>.<field>`. Name, secret + Copy, Regenerate and Delete are render
  * rows (the name commits on blur/Enter, so typing keeps focus). Paths, tag
  * rules and search tags come from scope-lists.ts with a pick-only per-key
@@ -33,6 +33,7 @@ import {findMostSpecificEntry} from '../../core/gates/scope-resolver';
 import {reportSaveFailure, type DefinitionContext} from './context';
 import {API_KEYS_HEADING} from './general';
 import {pathsList, searchTagsList, tagRulesRow, type ListScope, type ScopeTarget} from './scope-lists';
+import {ACCESS_MODE_OPTIONS} from './security';
 import {ConfirmModal} from '../components/ConfirmModal';
 import {openNotesWording} from '../components/OpenNotesSection';
 
@@ -45,7 +46,7 @@ export const API_KEY_ALIASES = ['token', 'key', 'credential', 'bearer', 'MCP', '
 /**
  * Per-key fields whose change must be followed by `update()`: the label names
  * the page, `enabled` drives the list's "Disabled" display value and the list
- * mode words Access mode and the open-notes toggles (static per build).
+ * mode words the open-notes toggles (static per build).
  */
 const KEY_FIELDS_REQUIRING_UPDATE: ReadonlySet<string> = new Set(['label', 'enabled', 'listMode']);
 const KEY_CONTROL = /^key:[^.]+\.([A-Za-z]+)$/;
@@ -295,11 +296,13 @@ async function regenerate(ctx: DefinitionContext, ref: string): Promise<void> {
 function permissionsGroup(ctx: DefinitionContext, key: ApiKeyConfig): Item {
 	const {ref, listMode} = key;
 	const wording = openNotesWording(listMode, 'key');
-	const modeDesc = listMode === 'whitelist'
-		? 'Only listed paths and tags are accessible for this key'
-		: 'Everything except listed paths and tags is accessible for this key';
 	const rows: GroupItem[] = [
-		{name: 'Access mode', desc: modeDesc, aliases: API_KEY_ALIASES, control: {type: 'toggle', key: `key:${ref}.listMode`}},
+		{
+			name: 'Access mode',
+			desc: 'Which paths and tags this key may access',
+			aliases: API_KEY_ALIASES,
+			control: {type: 'dropdown', key: `key:${ref}.listMode`, options: ACCESS_MODE_OPTIONS},
+		},
 		{name: 'Active note', desc: wording.active, aliases: API_KEY_ALIASES, control: {type: 'toggle', key: `key:${ref}.allowActiveNote`}},
 		{name: 'Other open notes', desc: wording.other, aliases: API_KEY_ALIASES, control: {type: 'toggle', key: `key:${ref}.allowOtherNotes`}},
 	];

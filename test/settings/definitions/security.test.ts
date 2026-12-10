@@ -111,15 +111,22 @@ describe('Global security page — shape', () => {
 });
 
 describe('Global security page — access mode and open notes', () => {
-	it('binds access mode as a toggle to security.listMode', () => {
-		expect(controlRow('Access mode').control).toMatchObject({type: 'toggle', key: 'security.listMode'});
+	it('binds access mode as a whitelist/blacklist dropdown to security.listMode', () => {
+		expect(controlRow('Access mode').control).toEqual({
+			type: 'dropdown',
+			key: 'security.listMode',
+			options: {
+				whitelist: 'Whitelist: only listed paths and tags',
+				blacklist: 'Blacklist: everything except listed paths and tags',
+			},
+		});
 	});
 
-	it('describes the current list mode', () => {
-		expect(controlRow('Access mode').desc).toBe('Only listed paths and tags are accessible');
+	it('has a static description (the options name the mode)', () => {
+		expect(controlRow('Access mode').desc).toBe('Which paths and tags a client may access');
 		security().listMode = 'blacklist';
 		page = build();
-		expect(controlRow('Access mode').desc).toBe('Everything except listed paths and tags is accessible');
+		expect(controlRow('Access mode').desc).toBe('Which paths and tags a client may access');
 	});
 
 	it('asks for update() after a list mode change, so wording and warning follow', () => {
@@ -138,7 +145,7 @@ describe('Global security page — access mode and open notes', () => {
 	});
 
 	it('words the open-notes toggles for blacklist at global scope', async () => {
-		await fx.ctx.bindings.set('security.listMode', false);
+		await fx.ctx.bindings.set('security.listMode', 'blacklist');
 		page = build();
 		expect(controlRow('Active note').desc).toBe('Allow the currently focused note through globally');
 		expect(controlRow('Other open notes').desc).toBe('Allow non-active open notes through globally');

@@ -208,7 +208,7 @@ describe('KadoSettingsTab', () => {
 
 		it.each([
 			['server.enabled', true],
-			['security.listMode', true],
+			['security.listMode', 'blacklist'],
 		])('rebuilds the tree after %s', async (key, value) => {
 			const {tab} = makeTab();
 			const update = vi.spyOn(tab, 'update');

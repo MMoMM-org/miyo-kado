@@ -87,25 +87,25 @@ describe('SettingsBindings.get — reads the right field', () => {
 		expect(bindings.get('audit.maxSizeMb')).toBe(25);
 	});
 
-	it('maps security.listMode to a whitelist boolean', () => {
-		expect(bindings.get('security.listMode')).toBe(true);
+	it('reads security.listMode as the list mode itself', () => {
+		expect(bindings.get('security.listMode')).toBe('whitelist');
 		host.config.security.listMode = 'blacklist';
-		expect(bindings.get('security.listMode')).toBe(false);
+		expect(bindings.get('security.listMode')).toBe('blacklist');
 	});
 
 	it.each<[KeyField, unknown]>([
 		['label', 'Test Key'],
 		['enabled', true],
-		['listMode', true],
+		['listMode', 'whitelist'],
 		['allowActiveNote', false],
 		['allowOtherNotes', false],
 	])('reads key:<ref>.%s from the key with that ref', (field, expected) => {
 		expect(bindings.get(KEY(field))).toBe(expected);
 	});
 
-	it('maps a key listMode of blacklist to false', () => {
+	it('reads a key listMode of blacklist as blacklist', () => {
 		host.config.apiKeys[0]!.listMode = 'blacklist';
-		expect(bindings.get(KEY('listMode'))).toBe(false);
+		expect(bindings.get(KEY('listMode'))).toBe('blacklist');
 	});
 
 	it('returns undefined for an unknown key or an unknown ref', () => {
@@ -131,16 +131,33 @@ describe('SettingsBindings.set — writes with conversions', () => {
 		expect(host.config.server.port).toBe(8080);
 	});
 
-	it('maps the security.listMode toggle to whitelist / blacklist', async () => {
-		await bindings.set('security.listMode', false);
+	it('stores the security.listMode dropdown value as is', async () => {
+		await bindings.set('security.listMode', 'blacklist');
 		expect(host.config.security.listMode).toBe('blacklist');
-		await bindings.set('security.listMode', true);
+		await bindings.set('security.listMode', 'whitelist');
 		expect(host.config.security.listMode).toBe('whitelist');
 	});
 
-	it('maps the key listMode toggle to whitelist / blacklist', async () => {
-		await bindings.set(KEY('listMode'), false);
+	it('stores the key listMode dropdown value as is', async () => {
+		await bindings.set(KEY('listMode'), 'blacklist');
 		expect(host.config.apiKeys[0]!.listMode).toBe('blacklist');
+	});
+
+	it.each<[BindingKey, unknown]>([
+		['security.listMode', true],
+		['security.listMode', false],
+		['security.listMode', 'Whitelist'],
+		['security.listMode', ''],
+		['security.listMode', undefined],
+		[KEY('listMode'), true],
+		[KEY('listMode'), 'graylist'],
+	])('rejects %s = %j, unchanged and unsaved', async (key, value) => {
+		const message = 'Access mode must be one of: whitelist, blacklist';
+		expect(bindings.validate(key, value)).toBe(message);
+		await expect(bindings.set(key, value)).rejects.toThrow(message);
+		expect(host.config.security.listMode).toBe('whitelist');
+		expect(host.config.apiKeys[0]!.listMode).toBe('whitelist');
+		expect(host.calls).toEqual([]);
 	});
 
 	it('writes key label and open-note flags on the key with that ref', async () => {
@@ -318,12 +335,12 @@ describe('SettingsBindings.set — effects', () => {
 		['debugLogging', true],
 		['server.rateLimitMaxRequests', 50],
 		['server.rateLimitWindowSeconds', 10],
-		['security.listMode', false],
+		['security.listMode', 'blacklist'],
 		['security.allowActiveNote', true],
 		['security.allowOtherNotes', true],
 		['renameWhenLinkUpdateOff', true],
 		['renameTimeoutSeconds', 30],
-		[KEY('listMode'), false],
+		[KEY('listMode'), 'blacklist'],
 		[KEY('allowActiveNote'), true],
 		[KEY('allowOtherNotes'), true],
 	])('%s = %j → saveSettings is the only host effect', async (key, value) => {
@@ -463,7 +480,7 @@ describe('SettingsBindings.validate — value check for control validate hooks',
 			'debugLogging', 'security.listMode', 'security.allowActiveNote', 'security.allowOtherNotes',
 			KEY('label'), KEY('enabled'), KEY('listMode'), KEY('allowActiveNote'), KEY('allowOtherNotes'),
 		];
-		const values: unknown[] = [true, false, 1, 0, 'x', 'local', 'public', '0.0.0.0', undefined];
+		const values: unknown[] = [true, false, 1, 0, 'x', 'local', 'public', '0.0.0.0', 'whitelist', 'blacklist', undefined];
 		for (const running of [false, true]) {
 			host.running = running;
 			for (const key of keys) for (const value of values) bindings.validate(key, value);

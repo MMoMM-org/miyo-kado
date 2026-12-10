@@ -382,11 +382,18 @@ describe('key page — Enabled, access mode, open notes', () => {
 		expect(evaluate(pageFor(REF_A).displayValue)).toBe('Disabled');
 	});
 
-	it('binds Access mode to key:<ref>.listMode, worded by the key list mode', () => {
-		expect(controlByName('Access mode').control).toMatchObject({type: 'toggle', key: `key:${REF_A}.listMode`});
-		expect(controlByName('Access mode').desc).toBe('Only listed paths and tags are accessible for this key');
+	it('binds Access mode as a whitelist/blacklist dropdown to key:<ref>.listMode, with a static description', () => {
+		expect(controlByName('Access mode').control).toEqual({
+			type: 'dropdown',
+			key: `key:${REF_A}.listMode`,
+			options: {
+				whitelist: 'Whitelist: only listed paths and tags',
+				blacklist: 'Blacklist: everything except listed paths and tags',
+			},
+		});
+		expect(controlByName('Access mode').desc).toBe('Which paths and tags this key may access');
 		keyA().listMode = 'blacklist';
-		expect(controlByName('Access mode').desc).toBe('Everything except listed paths and tags is accessible for this key');
+		expect(controlByName('Access mode').desc).toBe('Which paths and tags this key may access');
 	});
 
 	it('binds the open-notes toggles, worded by list mode for a key', () => {
