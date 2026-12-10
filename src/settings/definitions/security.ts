@@ -8,10 +8,12 @@
  * warning depend on the list mode and are computed when the tree is built, so
  * `security.listMode` is in SECURITY_KEYS_REQUIRING_UPDATE. Access mode's own
  * description is static: Obsidian does not redraw the description of the row
- * the user just changed, so the dropdown options name the mode instead. The path, tag rule and search tag editors
- * are render rows reusing the existing components (ADR-3); they write into the
- * config arrays through the shared scope-aware builders (scope-lists.ts) with
- * the unrestricted global scope.
+ * the user just changed, so the dropdown options name the mode instead.
+ *
+ * The path, tag rule and search tag editors are render rows reusing the
+ * existing components (ADR-3); they write into the config arrays through the
+ * shared scope-aware builders (scope-lists.ts) with the unrestricted global
+ * scope.
  */
 
 import type {SettingDefinitionItem, SettingDefinitionPage, SettingDefinitionRender} from 'obsidian';

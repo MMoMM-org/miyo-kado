@@ -9,7 +9,7 @@
  * hooks ask the same bindings. Visibility and locks are predicates Obsidian
  * re-evaluates on refreshDomState(), which fixes defect 4 (View audit log
  * lagging the audit toggle). Rows that need a confirmation or live state are
- * render rows or actions. The import action swaps the whole config through
+ * render rows or actions. The import (backup.ts) swaps the whole config through
  * `ctx.replaceConfig`, which fixes defect 5 (stale `plugin.settings`).
  *
  * The Global security page, the API keys list and the Permission test page
