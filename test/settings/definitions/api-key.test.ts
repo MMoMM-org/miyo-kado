@@ -458,15 +458,15 @@ describe('key page — paths, tag rules, search tags', () => {
 });
 
 describe('key page — Delete', () => {
-	it('after confirmation removes the key, saves, syncs the status bar and rebuilds', async () => {
+	it('after confirmation removes the key, saves, syncs the status bar, rebuilds and reopens Kado settings', async () => {
 		const modal = await confirmVia('Delete API key', 'Delete key', 'Confirm');
 		expect(modal.contentEl.querySelector('h3')?.textContent).toBe("Delete API key 'Claude'?");
 		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_B]);
-		expect(fx.calls).toEqual(['saveSettings', 'syncServerStatusBar', 'update']);
+		expect(fx.calls).toEqual(['saveSettings', 'syncServerStatusBar', 'update', 'openSettings']);
 		expect((build().items ?? []).map(i => i.id)).toEqual([REF_B]);
 	});
 
-	it('a failed save keeps both keys, still syncs the status bar and rebuilds', async () => {
+	it('a failed save keeps both keys, still syncs the status bar and rebuilds, but stays on the page', async () => {
 		fx.host.saveSettings = async () => { throw new Error('disk full'); };
 		await confirmVia('Delete API key', 'Delete key', 'Confirm');
 		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_A, REF_B]);

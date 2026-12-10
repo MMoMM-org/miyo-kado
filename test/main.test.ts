@@ -243,6 +243,15 @@ describe('KadoPlugin', () => {
 			expect(setting.openTabById).toHaveBeenCalledWith(plugin.manifest.id);
 		});
 
+		it('openSettings opens the settings modal on Kado\'s tab', () => {
+			const plugin = getMockPlugin();
+			const setting = {open: vi.fn(), openTabById: vi.fn()};
+			(plugin.app as unknown as {setting: typeof setting}).setting = setting;
+			plugin.openSettings();
+			expect(setting.open).toHaveBeenCalledTimes(1);
+			expect(setting.openTabById).toHaveBeenCalledWith(plugin.manifest.id);
+		});
+
 		it('syncServerStatusBar counts only enabled keys', async () => {
 			const plugin = getMockPlugin();
 			plugin.loadData = vi.fn(async () => ({server: {enabled: true, host: '127.0.0.1', port: 3001}}));

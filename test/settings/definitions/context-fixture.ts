@@ -3,7 +3,7 @@
  * a DefinitionContext wired to a recording fake SettingsHost and the real
  * SettingsBindings, so builder tests can drive rows and assert the exact
  * effects (saves, server start/stop, status bar sync, key creation, update,
- * notices) in order.
+ * reopening the settings, notices) in order.
  */
 
 import {vi} from 'vitest';
@@ -107,6 +107,7 @@ export function makeContext(): ContextFixture {
 		alwaysUpdateLinks: () => state.alwaysUpdateLinks,
 		update: vi.fn(() => { calls.push('update'); }),
 		refreshDomState: vi.fn(() => { calls.push('refreshDomState'); }),
+		openSettings: vi.fn(() => { calls.push('openSettings'); }),
 		notice: (message: string) => {
 			calls.push('notice');
 			notices.push(message);

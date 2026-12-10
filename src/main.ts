@@ -76,7 +76,7 @@ export default class KadoPlugin extends Plugin implements SettingsHost {
 				addStatusBarItem: () => this.addStatusBarItem(),
 				registerDomEvent: (el, type, cb) => this.registerDomEvent(el, type, cb),
 			},
-			openSettings: () => this.openKadoSettings(),
+			openSettings: () => this.openSettings(),
 		});
 
 		// Link graph index: built from Obsidian's resolved/unresolved link maps.
@@ -254,8 +254,12 @@ export default class KadoPlugin extends Plugin implements SettingsHost {
 		this.settings = this.configManager.getConfig();
 	}
 
-	/** Opens Kado's own tab in the Obsidian settings modal (status-bar click target). */
-	private openKadoSettings(): void {
+	/**
+	 * Opens Kado's own tab in the Obsidian settings modal: the status-bar click
+	 * target, and the way back to the tab after a key page was deleted
+	 * (Obsidian has no public navigation API for settings pages).
+	 */
+	openSettings(): void {
 		const setting = (this.app as unknown as {setting?: {open: () => void; openTabById: (id: string) => void}}).setting;
 		setting?.open();
 		setting?.openTabById(this.manifest.id);

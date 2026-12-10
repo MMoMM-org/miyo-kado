@@ -44,6 +44,11 @@ export interface DefinitionContext {
 	update(): void;
 	/** Re-evaluates `visible`/`disabled` predicates in place. */
 	refreshDomState(): void;
+	/**
+	 * Reopens Kado's settings tab at its top level. Obsidian has no public API
+	 * to leave a settings page, so a deleted key's page is left this way.
+	 */
+	openSettings(): void;
 	notice(message: string): void;
 	files: JsonFileIo;
 }

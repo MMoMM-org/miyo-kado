@@ -61,6 +61,7 @@ export class KadoSettingsTab extends PluginSettingTab {
 			alwaysUpdateLinks: () => kado.alwaysUpdateLinks(),
 			update: () => this.update(),
 			refreshDomState: () => this.refreshDomState(),
+			openSettings: () => kado.openSettings(),
 			notice: message => { new Notice(message); },
 			files: browserJsonFileIo(() => { new Notice(READ_FAILED); }),
 		};

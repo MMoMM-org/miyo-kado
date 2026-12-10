@@ -13,7 +13,8 @@ import {KadoSettingsTab} from '../src/settings/SettingsTab';
 import {ConfigManager} from '../src/core/config-manager';
 import {createDefaultConfig, createDefaultPermissions} from '../src/types/canonical';
 import type {KadoConfig} from '../src/types/canonical';
-import {findGroupByHeading, isGroup, isPage, isRender, openPage, renderRow, walkItems} from './settings/definition-tree';
+import {findById, findGroupByHeading, isGroup, isPage, isRender, openPage, renderRow, walkItems} from './settings/definition-tree';
+import {ConfirmModal} from '../src/settings/components/ConfirmModal';
 
 interface TabFixture {
 	plugin: KadoPlugin;
@@ -250,6 +251,22 @@ describe('KadoSettingsTab', () => {
 			await vi.waitFor(() => expect(update).toHaveBeenCalled());
 			expect(configManager.getConfig().apiKeys).toHaveLength(1);
 			expect(plugin.saveSettings).toHaveBeenCalled();
+		});
+
+		it('reopens Kado settings through the plugin after a key is deleted', async () => {
+			const {tab, configManager, plugin} = makeTab();
+			const key = configManager.generateApiKey('Claude');
+			const openSettings = vi.spyOn(plugin, 'openSettings').mockImplementation(() => {});
+			const onOpen = vi.spyOn(ConfirmModal.prototype, 'onOpen');
+			const row = findById(tab.getSettingDefinitions(), `${key.ref}-delete`);
+			if (!row || !isRender(row)) throw new Error('no delete row');
+			const buttons = (el: HTMLElement): HTMLButtonElement[] => Array.from(el.querySelectorAll('button'));
+			buttons(renderRow(row).containerEl).find(b => b.textContent === 'Delete key')?.click();
+			const modal = onOpen.mock.contexts[0] as ConfirmModal;
+			onOpen.mockRestore();
+			buttons(modal.contentEl).find(b => b.textContent === 'Confirm')?.click();
+			await vi.waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+			expect(configManager.getConfig().apiKeys).toHaveLength(0);
 		});
 	});
 

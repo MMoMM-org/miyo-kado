@@ -333,15 +333,19 @@ function dangerZone(ctx: DefinitionContext, ref: string): Item {
 }
 
 /**
- * Removes the key; the page id disappears, so Obsidian returns to the list.
- * A key already removed meanwhile needs no save, status bar sync or rebuild.
+ * Removes the key, then reopens Kado's settings: Obsidian would otherwise
+ * leave the user on the deleted key's empty page. A failed save restores the
+ * key and stays on its page. A key already removed meanwhile needs no save,
+ * status bar sync, rebuild or navigation.
  */
 async function deleteKey(ctx: DefinitionContext, ref: string): Promise<void> {
 	if (!liveKey(ctx, ref)) return;
 	const config = ctx.host.getConfig();
 	const before = config.apiKeys;
 	config.apiKeys = before.filter(k => k.ref !== ref);
-	if (!(await saved(ctx))) config.apiKeys = before;
+	const ok = await saved(ctx);
+	if (!ok) config.apiKeys = before;
 	ctx.host.syncServerStatusBar();
 	ctx.update();
+	if (ok) ctx.openSettings();
 }
