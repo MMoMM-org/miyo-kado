@@ -211,7 +211,7 @@ graph LR
 | `definitions/context.ts` | `DefinitionContext` (what every builder gets) + shared helpers `persist` (save, report, optional `update()`), `hosted` (component inside a render row, with cleanup), `reportSaveFailure` (debug log + Notice) |
 | `definitions/header.ts` | Brand header render row (`searchable:false`) |
 | `definitions/general.ts` | General rows + groups Server, API keys (list), Rename, Audit logging, Developer; Backup & restore via `backup.ts` |
-| `definitions/backup.ts` | Backup & restore group: export action, import (parse → `ImportConfigModal` → apply → `replaceConfig` → save → effects → `update()`) |
+| `definitions/backup.ts` | Backup & restore group: export action, import render row with an Import button (the click opens the file picker directly: Obsidian runs `action` rows without user activation, which the file chooser requires; T4.2) (parse → `ImportConfigModal` → apply → `replaceConfig` → save → effects → `update()`) |
 | `definitions/json-file.ts` | Default `JsonFileIo` (browser download / file picker), injectable for tests |
 | `definitions/scope-lists.ts` | Paths list, tag rules row, search tags list for one `ListScope` (global or per key; `pickOnly` = picker-only, read-only paths, no duplicates) |
 | `definitions/security.ts` | Global security page items |
@@ -319,7 +319,7 @@ SettingsBindings:
             | `key:${ref}.label` | `key:${ref}.enabled` | `key:${ref}.listMode`
             | `key:${ref}.allowActiveNote` | `key:${ref}.allowOtherNotes`
   # unit conversions live in the binding: renameTimeoutSeconds ↔ renameTimeoutMs, maxSizeMb ↔ maxSizeBytes,
-  # listMode toggle boolean ↔ 'whitelist' | 'blacklist'
+  # listMode: dropdown value 'whitelist' | 'blacklist' (strict; T4.2 replaced the toggle, whose desc Obsidian does not refresh)
 
 SettingsHost { getConfig(); saveSettings(); startServer(server); stopServer(); isServerRunning(); syncServerStatusBar() }
 
@@ -424,7 +424,7 @@ it('header row is first, headingless and not searchable', () => {
 1. Owner clicks the API keys list's add (`addItem.action`) / "Create API key" action.
 2. `generateApiKey('New key')` (ref assigned) → `saveSettings` → `syncServerStatusBar()` → Notice "API key created — open it below to set permissions" → `tab.update()`.
 3. List shows the key; owner opens its page (id = ref); edits the label (render row "Key name"; commits on blur or Enter via `bindings.set('key:<ref>.label')`, then `update()` so the list name refreshes — never per keystroke, see Gotchas), sets paths via render rows.
-4. Delete → ConfirmModal → remove → save → status bar sync → `update()`; the page id no longer exists, Obsidian returns to the parent list.
+4. Delete → ConfirmModal → remove → save → status bar sync → `update()` → `ctx.openSettings()` (plugin `openSettings()`: `app.setting.open()` + `openTabById(manifest.id)`, as the status bar click), because Obsidian stays on the removed page and has no public navigation API (found live, T4.2).
 
 ```mermaid
 sequenceDiagram
@@ -485,7 +485,8 @@ Not applicable.
 
 ### User Interface & UX
 
-- Order: header (render, no heading) → general rows without heading (Server status/enable first) → groups Server, API keys, Rename, Audit logging, Developer, Backup & restore → pages Global security, Permission test as top-level items after the groups (decided in T3.1).
+- Order (owner decision at the live check, T4.2): header (render, no heading) → Status, Enable (no heading) → group Server → group Rename → page Global security → group API keys (list) → page Permission test → group Audit logging → group Developer → group Backup & restore. `buildGeneralDefinitions` places the two pages and the key list from slots.
+- Access mode (Global security and each key page): dropdown "Whitelist: only listed paths and tags" / "Blacklist: everything except listed paths and tags" with a static desc (T4.2: Obsidian does not refresh the desc of the row being operated, so a toggle's mode-dependent desc stayed stale).
 - API keys: `list` with `addItem` "Create API key", `emptyState` "No API keys yet", one `page` per key, name = label or "Unnamed key", `displayValue` "Disabled" when off.
 - Aliases (Should) sit on rows: groups, lists and pages have no `aliases` field in the 1.16 typings, so every row of an area carries the area's set:
   - Server rows (Status, Enable, Server group) → `MCP server`, `HTTP` (+ `running`, `stopped` on Status; `start`, `stop` on Enable)
@@ -509,10 +510,12 @@ Not applicable.
 │ Status: Running on 127.0.0.1:23026           │
 │ Enable                                  [on] │
 │ Server ── Connection type / Bind / Port / Rate limits
+│ Rename ── …
+│ Global security  >
 │ API keys ── [+]  Claude Desktop  >   Tomo (Disabled) >
-│ Rename ── …   Audit logging ── …   Developer ── …
-│ Backup & restore ── Export / Import
-│ Global security  >        Permission test  >
+│ Permission test  >
+│ Audit logging ── …   Developer ── …
+│ Backup & restore ── Export / [Import]
 └──────────────────────────────────────────────┘
 ```
 
@@ -561,7 +564,7 @@ Not applicable.
 - [ ] F1: WHEN the tab registers, THE SYSTEM SHALL return a non-empty definition tree and implement no `display()`; every plain row has a `name` (searchable); aliases per UX list; header `searchable:false`; `minAppVersion` = 1.14.0.
 - [ ] F2: THE SYSTEM SHALL place the header render row first, general rows next without heading, then the six groups with the listed sentence-case headings; Global security, Permission test and one page per key; `icon = 'kado-gate'` registered via `addIcon`.
 - [ ] F3: WHEN any inventory control is set, THE SYSTEM SHALL write the same config field with the same validation and effect; invalid values SHALL NOT be persisted; text/number changes SHALL NOT trigger `update()`; DryRunState SHALL survive page close/reopen; existing modals SHALL open for their actions; `onExternalSettingsChange` SHALL call `update()`.
-- [ ] F4: WHEN a key is regenerated or renamed, THE SYSTEM SHALL keep its page id; WHEN `enabled` is toggled, THE SYSTEM SHALL persist it and the list SHALL show "Disabled"; WHEN keys are created/deleted/toggled, THE SYSTEM SHALL call `syncServerStatusBar()`, which counts enabled keys only; create SHALL show the Notice; delete SHALL remove the page.
+- [ ] F4: WHEN a key is regenerated or renamed, THE SYSTEM SHALL keep its page id; WHEN `enabled` is toggled, THE SYSTEM SHALL persist it and the list SHALL show "Disabled"; WHEN keys are created/deleted/toggled, THE SYSTEM SHALL call `syncServerStatusBar()`, which counts enabled keys only; create SHALL show the Notice; delete SHALL remove the page and reopen Kado's settings.
 - [ ] F5: WHEN `audit.enabled` changes, "View audit log" visibility SHALL follow without re-render; WHEN an import is applied, `plugin.settings` SHALL reference the new config and server/audit/debug/status bar/tab SHALL be refreshed.
 - [ ] F6: Docs listed in `research.md` SHALL describe sections and pages, searchability and Obsidian ≥ 1.14.
 

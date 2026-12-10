@@ -50,6 +50,11 @@
 | 2026-12-10 | Blacklist warning rule kept (parity); correction in a separate issue | Rule: blacklist && no paths && no search tags, as the old tab |
 | 2026-12-10 | Phase 3 drift: update spec | SDD aligned with the cut-over: DryRunForm/DryRunResult under pages/, main.ts as SettingsHost, setControlValue error path (Notice + update(), not rethrown; effect failure shown as Notice), status bar counts enabled keys, `prefer-setting-definitions` at `error`, mock without `display()`, Permission test as top-level page |
 | 2026-12-10 | Move DryRun files out of `tabs/` | No tabs remain; `tabs/DryRunTab.ts` → `pages/DryRunForm.ts`, `DryRunResult.ts` → `pages/` (T3.2b) |
+| 2026-12-10 | Live check (T4.2): order changed | Server → Rename → Global security › → API keys → Permission test › → Audit logging → Developer → Backup & restore (owner) |
+| 2026-12-10 | Live check: reopen settings after key delete | Obsidian stays on the removed page and has no navigation API; deleteKey calls `openSettings()` (app.setting.open + openTabById), owner's choice |
+| 2026-12-10 | Live check: Access mode as dropdown | The toggle's mode-dependent desc is not refreshed by Obsidian on the operated row; Whitelist/Blacklist dropdown with static desc (owner) |
+| 2026-12-10 | Live check: Import as button | Action rows run without user activation, so the file chooser was refused; render row with an Import button |
+| 2026-12-10 | Port range → issue #165 | Limit the server port to the user port range; separate change (owner) |
 
 ## Context
 

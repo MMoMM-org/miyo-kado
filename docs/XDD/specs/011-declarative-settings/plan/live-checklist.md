@@ -1,6 +1,6 @@
 ---
 title: "Spec 011 live checklist (T4.2)"
-status: pending
+status: in_progress
 ---
 
 # Live checklist: declarative settings (spec 011, T4.2)
@@ -19,10 +19,10 @@ during the test are not committed.
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| A1 | Sidebar entry in Settings | **門** icon next to "Kado" (light **and** dark theme) | |
+| A1 | Sidebar entry in Settings | **門** icon next to "Kado" (light **and** dark theme) | 1st run ❌ no icon in the sidebar (shown in search results); investigating |
 | A2 | First row | Brand header: name, version, author, Documentation link, tagline, hanko on the right; name not shown twice; no heading above it | |
-| A3 | Below the header | Status and Enable rows without a heading, then sections Server, API keys, Rename, Audit logging, Developer, Backup & restore | |
-| A4 | After the sections | Sub-pages **Global security** and **Permission test** (open with ›) | |
+| A3 | Below the header | Status and Enable rows without a heading, then Server, Rename, Global security ›, API keys, Permission test ›, Audit logging, Developer, Backup & restore | 1st run ❌ (old order) → reordered (792767e), recheck |
+| A4 | Sub-pages | **Global security** and **Permission test** open with › | |
 | A5 | No old tab bar | No row of tabs, no scroll arrows anywhere | |
 
 ## B. Search (Obsidian settings search box)
@@ -42,7 +42,7 @@ during the test are not committed.
 |---|---|---|---|
 | C1 | Type `8080` slowly into Port (server stopped) | focus stays, all digits land | |
 | C2 | Type into both rate-limit fields | focus stays | |
-| C3 | Enter `0` as Port | message shown, value not saved | |
+| C3 | Enter `0` as Port | message shown, value not saved | port range: issue #165 |
 | C4 | Enable on | server starts, Status row and status bar update | |
 | C5 | Port / Connection type while running | disabled (cannot edit) | |
 | C6 | Enable off | server stops, status bar updates | |
@@ -62,14 +62,14 @@ during the test are not committed.
 | D6 | Enabled off | list shows "Disabled"; status bar key count drops; an MCP client with that key is refused | |
 | D7 | Enabled on again | list without "Disabled"; count back | |
 | D8 | Add path (key page) | picker limited to the global paths | |
-| D9 | Delete API key → Delete key → confirm | back to the list, key gone, status bar count updated | |
+| D9 | Delete API key → Delete key → confirm | Kado's settings reopen at the main page, key gone, status bar count updated; Cancel stays on the page | 1st run ❌ stayed on the empty page → reopen (8d13e98), recheck |
 | D10 | Delete / Regenerate buttons | red (destructive) style | |
 
 ## E. Global security and Permission test
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| E1 | Global security: Access mode toggle | open-notes wording switches between allow/block | |
+| E1 | Global security: Access mode dropdown (Whitelist/Blacklist) | shows the stored mode; open-notes wording switches | 1st run: toggle desc stayed stale ❌, open-notes wording ✅ → dropdown (89b6548), recheck |
 | E2 | Blacklist, no paths, no search tags | warning row on the page; warning mark on the "Global security" entry | |
 | E3 | Permission test: choose key, operation, path | ALLOWED/DENIED verdict updates while typing; focus stays | |
 | E4 | Leave Permission test, open it again | form keeps its values and result | |
@@ -80,7 +80,7 @@ during the test are not committed.
 | # | Check | Expected | Result |
 |---|---|---|---|
 | F1 | Export configuration | JSON file downloaded | |
-| F2 | Import configuration (the exported file, change one value first) | confirmation dialog; after confirm the new values show at once, no reopen needed | |
+| F2 | Import configuration → **Import** button (the exported file, change one value first) | file chooser opens; confirmation dialog; after confirm the new values show at once | 1st run ❌ "File chooser dialog can only be shown with a user activation" → button (9418902), recheck |
 
 ## G. Automated live tests
 
