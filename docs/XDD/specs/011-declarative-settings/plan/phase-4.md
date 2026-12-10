@@ -29,7 +29,7 @@ phase: 4
 
 Documents the new settings, proves them in a real Obsidian, and ships.
 
-- [ ] **T4.1 Documentation** `[activity: documentation]`
+- [x] **T4.1 Documentation** `[activity: documentation]`
 
   1. Prime: `docs/configuration.md`, `README.md`, `docs/example-configs.md`, `docs/api-reference.md`, `docs/how-it-works.md`, `docs/development.md`, `docs/live-testing.md`, `docs/ai/memory/troubleshooting.md` (lines in `research.md`) `[ref: PRD/F6.1, F6.2]`
   2. Test: doc review checklist — no "tab" wording for Kado's own settings areas; sections/pages named as in the UI; search mentioned; Obsidian ≥ 1.14 stated in README and installation; key on/off documented; troubleshooting hot-reload entry says `update()`; screenshots marked TODO (#137) where stale; `THIRD_PARTY_NOTICES.md` linked from README
