@@ -117,10 +117,16 @@ function buttonIn(el: HTMLElement, text: string): HTMLButtonElement {
 	return found;
 }
 
-/** Clicks the row's button, then the ConfirmModal's Confirm or Cancel. */
-async function confirmVia(rowName: string, buttonText: string, choice: 'Confirm' | 'Cancel'): Promise<ConfirmModal> {
+/** Clicks the row's button, then the ConfirmModal's Confirm or Cancel; `afterRender` runs once the page is open, before the click. */
+async function confirmVia(
+	rowName: string,
+	buttonText: string,
+	choice: 'Confirm' | 'Cancel',
+	afterRender?: () => void,
+): Promise<ConfirmModal> {
 	const onOpen = vi.spyOn(ConfirmModal.prototype, 'onOpen');
 	const {containerEl} = renderRow(renderByName(rowName));
+	afterRender?.();
 	buttonIn(containerEl, buttonText).click();
 	const modal = onOpen.mock.contexts[0] as ConfirmModal;
 	onOpen.mockRestore();
@@ -178,6 +184,16 @@ describe('API keys list', () => {
 		await flush();
 		expect(fx.notices).toEqual(['Could not save Kado settings']);
 		expect(fx.calls.at(-1)).toBe('update');
+	});
+
+	it('create: a failed save rolls the new key back and never shows the created Notice', async () => {
+		const before = fx.host.config.apiKeys.map(k => k.id);
+		fx.host.saveSettings = async () => { throw new Error('disk full'); };
+		build().addItem?.action(document.createElement('button'));
+		await flush();
+		expect(fx.host.config.apiKeys).toHaveLength(before.length);
+		expect(fx.host.config.apiKeys.map(k => k.id)).toEqual(before);
+		expect(fx.notices).not.toContain('API key created — open it below to set permissions');
 	});
 
 	it('is placed in the API keys slot of the General definitions', () => {
@@ -326,6 +342,26 @@ describe('key page — Regenerate', () => {
 		expect(buttonIn(containerEl, 'Regenerate').classList.contains('mod-destructive')).toBe(true);
 	});
 
+	it('a failed save restores the old secret and shows only the save-failure Notice', async () => {
+		fx.host.saveSettings = async () => { throw new Error('disk full'); };
+		await confirmVia('Regenerate key', 'Regenerate', 'Confirm');
+		expect(keyA().id).toBe(SECRET_A);
+		expect(fx.notices).toEqual(['Could not save Kado settings']);
+		expect(fx.calls).toEqual(['notice', 'update']);
+	});
+
+	it('does nothing when the key was removed while the page was open', async () => {
+		const spy = vi.spyOn(fx.host, 'saveSettings');
+		await confirmVia('Regenerate key', 'Regenerate', 'Confirm', () => {
+			fx.host.config.apiKeys = fx.host.config.apiKeys.filter(k => k.ref !== REF_A);
+		});
+		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_B]);
+		expect(fx.host.config.apiKeys[0]?.id).toBe(SECRET_B);
+		expect(spy).not.toHaveBeenCalled();
+		expect(fx.calls).toEqual([]);
+		expect(fx.notices).toEqual([]);
+	});
+
 	it('cancelling changes nothing', async () => {
 		await confirmVia('Regenerate key', 'Regenerate', 'Cancel');
 		expect(keyA().id).toBe(SECRET_A);
@@ -425,6 +461,21 @@ describe('key page — Delete', () => {
 		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_B]);
 		expect(fx.calls).toEqual(['saveSettings', 'syncServerStatusBar', 'update']);
 		expect((build().items ?? []).map(i => i.id)).toEqual([REF_B]);
+	});
+
+	it('a failed save keeps both keys, still syncs the status bar and rebuilds', async () => {
+		fx.host.saveSettings = async () => { throw new Error('disk full'); };
+		await confirmVia('Delete API key', 'Delete key', 'Confirm');
+		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_A, REF_B]);
+		expect(fx.notices).toEqual(['Could not save Kado settings']);
+		expect(fx.calls).toEqual(['notice', 'syncServerStatusBar', 'update']);
+	});
+
+	it('does not touch other keys when the key was removed while the page was open', async () => {
+		await confirmVia('Delete API key', 'Delete key', 'Confirm', () => {
+			fx.host.config.apiKeys = fx.host.config.apiKeys.filter(k => k.ref !== REF_A);
+		});
+		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_B]);
 	});
 
 	it('cancelling keeps the key', async () => {
