@@ -2,3 +2,4 @@
 .credentials.json
 credentials.json
 *.log
+settings.local.json
