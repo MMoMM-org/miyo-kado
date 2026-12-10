@@ -2025,7 +2025,7 @@ describe('conflict reasons end to end through the MCP handlers (spec 010)', () =
 		const {app, file} = makeAppWithPlan();
 		wireVaultTree(app, [file]);
 		const occupant = createMockTFile({path: 'projects/final.md', name: 'final.md', stat: {ctime: 1000, mtime: 3000, size: 5}});
-		const lookup = vi.mocked(app.vault.getAbstractFileByPath).getMockImplementation()!;
+		const lookup = vi.mocked(app.vault.getAbstractFileByPath).getMockImplementation() as typeof app.vault.getAbstractFileByPath;
 		let raced = false;
 		vi.mocked(app.vault.getAbstractFileByPath).mockImplementation((p: string) => (raced && p === occupant.path ? occupant : lookup(p)));
 		const renameFile = stubRenameFile(app, async () => { raced = true; throw new Error('Destination file already exists'); });
