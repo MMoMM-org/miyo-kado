@@ -1,0 +1,332 @@
+/**
+ * Tests for SettingsBindings (spec 011, T1.4) — the single read/validate/write/
+ * effect path behind the declarative settings controls.
+ *
+ * Uses a fake SettingsHost that records every call, so each test can assert
+ * the exact effects of a write (save, server start/stop, status bar sync) and
+ * that nothing else — in particular no re-render — happens.
+ */
+
+import {describe, it, expect, beforeEach} from 'vitest';
+import {SettingsBindings, type BindingKey, type SettingsHost} from '../../src/settings/bindings';
+import type {KadoConfig, ServerConfig} from '../../src/types/canonical';
+import {defaultConfig, makeApiKey} from './helpers';
+import {TEST_KEY_REF} from '../helpers/key-ref';
+
+const MIB = 1024 * 1024;
+const KEY = (field: string): BindingKey => `key:${TEST_KEY_REF}.${field}` as BindingKey;
+
+interface FakeHost extends SettingsHost {
+	config: KadoConfig;
+	calls: string[];
+	running: boolean;
+	startedWith: ServerConfig | null;
+}
+
+function fakeHost(): FakeHost {
+	const config = defaultConfig();
+	config.apiKeys.push(makeApiKey());
+	const host: FakeHost = {
+		config,
+		calls: [],
+		running: false,
+		startedWith: null,
+		getConfig: () => host.config,
+		saveSettings: async () => { host.calls.push('saveSettings'); },
+		startServer: async (server) => {
+			host.calls.push('startServer');
+			host.startedWith = server;
+			host.running = true;
+		},
+		stopServer: async () => {
+			host.calls.push('stopServer');
+			host.running = false;
+		},
+		isServerRunning: () => host.running,
+		syncServerStatusBar: () => { host.calls.push('syncServerStatusBar'); },
+	};
+	return host;
+}
+
+let host: FakeHost;
+let bindings: SettingsBindings;
+
+beforeEach(() => {
+	host = fakeHost();
+	bindings = new SettingsBindings(host);
+});
+
+describe('SettingsBindings.get — reads the right field', () => {
+	it.each<[BindingKey, (c: KadoConfig) => void, unknown]>([
+		['server.enabled', (c) => { c.server.enabled = true; }, true],
+		['server.connectionType', (c) => { c.server.connectionType = 'public'; }, 'public'],
+		['server.host', (c) => { c.server.host = '0.0.0.0'; }, '0.0.0.0'],
+		['server.port', (c) => { c.server.port = 4242; }, 4242],
+		['server.rateLimitMaxRequests', (c) => { c.server.rateLimitMaxRequests = 7; }, 7],
+		['server.rateLimitWindowSeconds', (c) => { c.server.rateLimitWindowSeconds = 9; }, 9],
+		['renameWhenLinkUpdateOff', (c) => { c.renameWhenLinkUpdateOff = true; }, true],
+		['audit.enabled', (c) => { c.audit.enabled = false; }, false],
+		['audit.logDirectory', (c) => { c.audit.logDirectory = 'Meta/logs'; }, 'Meta/logs'],
+		['audit.logFileName', (c) => { c.audit.logFileName = 'a.log'; }, 'a.log'],
+		['audit.maxRetainedLogs', (c) => { c.audit.maxRetainedLogs = 5; }, 5],
+		['debugLogging', (c) => { c.debugLogging = true; }, true],
+		['security.allowActiveNote', (c) => { c.security.allowActiveNote = true; }, true],
+		['security.allowOtherNotes', (c) => { c.security.allowOtherNotes = true; }, true],
+	])('%s', (key, arrange, expected) => {
+		arrange(host.config);
+		expect(bindings.get(key)).toBe(expected);
+	});
+
+	it('converts renameTimeoutMs to whole seconds', () => {
+		host.config.renameTimeoutMs = 45_400;
+		expect(bindings.get('renameTimeoutSeconds')).toBe(45);
+	});
+
+	it('converts audit.maxSizeBytes to whole megabytes', () => {
+		host.config.audit.maxSizeBytes = 25 * MIB;
+		expect(bindings.get('audit.maxSizeMb')).toBe(25);
+	});
+
+	it('maps security.listMode to a whitelist boolean', () => {
+		expect(bindings.get('security.listMode')).toBe(true);
+		host.config.security.listMode = 'blacklist';
+		expect(bindings.get('security.listMode')).toBe(false);
+	});
+
+	it.each<[string, unknown]>([
+		['label', 'Test Key'],
+		['enabled', true],
+		['listMode', true],
+		['allowActiveNote', false],
+		['allowOtherNotes', false],
+	])('reads key:<ref>.%s from the key with that ref', (field, expected) => {
+		expect(bindings.get(KEY(field))).toBe(expected);
+	});
+
+	it('maps a key listMode of blacklist to false', () => {
+		host.config.apiKeys[0]!.listMode = 'blacklist';
+		expect(bindings.get(KEY('listMode'))).toBe(false);
+	});
+
+	it('returns undefined for an unknown key or an unknown ref', () => {
+		expect(bindings.get('server.nope' as BindingKey)).toBeUndefined();
+		expect(bindings.get('key:k_unknownref00.label' as BindingKey)).toBeUndefined();
+		expect(bindings.get(`key:${TEST_KEY_REF}.secret` as BindingKey)).toBeUndefined();
+	});
+});
+
+describe('SettingsBindings.set — writes with conversions', () => {
+	it('stores renameTimeoutSeconds as rounded milliseconds', async () => {
+		await bindings.set('renameTimeoutSeconds', 2.5);
+		expect(host.config.renameTimeoutMs).toBe(2500);
+	});
+
+	it('stores audit.maxSizeMb as bytes', async () => {
+		await bindings.set('audit.maxSizeMb', 4);
+		expect(host.config.audit.maxSizeBytes).toBe(4 * MIB);
+	});
+
+	it('accepts numeric strings from text controls', async () => {
+		await bindings.set('server.port', '8080');
+		expect(host.config.server.port).toBe(8080);
+	});
+
+	it('maps the security.listMode toggle to whitelist / blacklist', async () => {
+		await bindings.set('security.listMode', false);
+		expect(host.config.security.listMode).toBe('blacklist');
+		await bindings.set('security.listMode', true);
+		expect(host.config.security.listMode).toBe('whitelist');
+	});
+
+	it('maps the key listMode toggle to whitelist / blacklist', async () => {
+		await bindings.set(KEY('listMode'), false);
+		expect(host.config.apiKeys[0]!.listMode).toBe('blacklist');
+	});
+
+	it('writes key label and open-note flags on the key with that ref', async () => {
+		await bindings.set(KEY('label'), 'Renamed');
+		await bindings.set(KEY('allowActiveNote'), true);
+		await bindings.set(KEY('allowOtherNotes'), true);
+		const key = host.config.apiKeys[0]!;
+		expect([key.label, key.allowActiveNote, key.allowOtherNotes]).toEqual(['Renamed', true, true]);
+	});
+
+	it('turning the rename opt-in on also records the warning as acknowledged', async () => {
+		await bindings.set('renameWhenLinkUpdateOff', true);
+		expect(host.config.renameWhenLinkUpdateOff).toBe(true);
+		expect(host.config.renameWarningAcknowledged).toBe(true);
+	});
+
+	it('turning the rename opt-in off leaves the acknowledgement alone', async () => {
+		host.config.renameWhenLinkUpdateOff = true;
+		host.config.renameWarningAcknowledged = true;
+		await bindings.set('renameWhenLinkUpdateOff', false);
+		expect(host.config.renameWhenLinkUpdateOff).toBe(false);
+		expect(host.config.renameWarningAcknowledged).toBe(true);
+	});
+});
+
+describe('SettingsBindings.set — validation rejects and leaves config unchanged', () => {
+	it.each<[BindingKey, unknown]>([
+		['server.port', 0],
+		['server.port', 65536],
+		['server.port', 70000],
+		['server.port', 80.5],
+		['server.port', ''],
+		['server.port', 'abc'],
+		['server.rateLimitMaxRequests', -1],
+		['server.rateLimitMaxRequests', 1.5],
+		['server.rateLimitMaxRequests', ''],
+		['server.rateLimitWindowSeconds', 0],
+		['server.rateLimitWindowSeconds', 2.5],
+		['renameTimeoutSeconds', 0],
+		['renameTimeoutSeconds', -3],
+		['renameTimeoutSeconds', Number.POSITIVE_INFINITY],
+		['audit.maxSizeMb', 0],
+		['audit.maxSizeMb', Number.NaN],
+		['audit.maxRetainedLogs', 0],
+		['audit.maxRetainedLogs', 1.5],
+		['audit.logDirectory', '../outside'],
+		['audit.logDirectory', 'logs/../..'],
+		['audit.logDirectory', '/abs/logs'],
+		['server.connectionType', 'remote'],
+		['server.host', '10.0.0.1'],
+		['server.enabled', 'yes'],
+		['audit.enabled', 1],
+		['audit.logFileName', 42],
+		[KEY('label'), null],
+		[KEY('enabled'), 'true'],
+	])('%s = %j', async (key, value) => {
+		const before = structuredClone(host.config);
+		await expect(bindings.set(key, value)).rejects.toThrow(/\S/);
+		expect(host.config).toEqual(before);
+		expect(host.calls).toEqual([]);
+	});
+
+	it('accepts the boundaries', async () => {
+		await bindings.set('server.port', 1);
+		await bindings.set('server.port', 65535);
+		await bindings.set('server.rateLimitMaxRequests', 0);
+		await bindings.set('server.rateLimitWindowSeconds', 1);
+		await bindings.set('audit.maxRetainedLogs', 1);
+		const {server, audit} = host.config;
+		expect([server.port, server.rateLimitMaxRequests, server.rateLimitWindowSeconds, audit.maxRetainedLogs])
+			.toEqual([65535, 0, 1, 1]);
+	});
+
+	it('names the rule in the port message', async () => {
+		await expect(bindings.set('server.port', 70000)).rejects.toThrow(/1.*65535/);
+	});
+
+	it('keeps the existing log directory message', async () => {
+		await expect(bindings.set('audit.logDirectory', '../x'))
+			.rejects.toThrow('Invalid path: must be vault-relative, no ".." allowed');
+	});
+
+	it.each<BindingKey>(['server.port', 'server.connectionType', 'server.host'])(
+		'refuses %s while the server is running',
+		async (key) => {
+			host.running = true;
+			const value = key === 'server.port' ? 4000 : key === 'server.host' ? '0.0.0.0' : 'public';
+			const before = structuredClone(host.config);
+			await expect(bindings.set(key, value)).rejects.toThrow(/running/);
+			expect(host.config).toEqual(before);
+			expect(host.calls).toEqual([]);
+		},
+	);
+});
+
+describe('SettingsBindings.set — unknown keys and refs', () => {
+	it.each<string>([
+		'server.nope',
+		'renameTimeoutMs',
+		'key:k_unknownref00.label',
+		`key:${TEST_KEY_REF}.id`,
+		`key:${TEST_KEY_REF}.ref`,
+		`key:${TEST_KEY_REF}`,
+	])('%s → throws, no write, no save', async (key) => {
+		const before = structuredClone(host.config);
+		await expect(bindings.set(key as BindingKey, 'x')).rejects.toThrow(/\S/);
+		expect(host.config).toEqual(before);
+		expect(host.calls).toEqual([]);
+	});
+});
+
+describe('SettingsBindings.set — effects', () => {
+	it('server.enabled on → save, start with the server config, sync status bar', async () => {
+		await bindings.set('server.enabled', true);
+		expect(host.config.server.enabled).toBe(true);
+		expect(host.calls).toEqual(['saveSettings', 'startServer', 'syncServerStatusBar']);
+		expect(host.startedWith).toBe(host.config.server);
+	});
+
+	it('server.enabled off → save, stop, sync status bar', async () => {
+		host.config.server.enabled = true;
+		host.running = true;
+		await bindings.set('server.enabled', false);
+		expect(host.config.server.enabled).toBe(false);
+		expect(host.calls).toEqual(['saveSettings', 'stopServer', 'syncServerStatusBar']);
+	});
+
+	it('connectionType local forces host 127.0.0.1', async () => {
+		host.config.server.connectionType = 'public';
+		host.config.server.host = '0.0.0.0';
+		await bindings.set('server.connectionType', 'local');
+		expect(host.config.server).toMatchObject({connectionType: 'local', host: '127.0.0.1'});
+		expect(host.calls).toEqual(['saveSettings']);
+	});
+
+	it('connectionType public keeps the host', async () => {
+		await bindings.set('server.connectionType', 'public');
+		expect(host.config.server).toMatchObject({connectionType: 'public', host: '127.0.0.1'});
+	});
+
+	it('key:<ref>.enabled → save + status bar sync', async () => {
+		await bindings.set(KEY('enabled'), false);
+		expect(host.config.apiKeys[0]!.enabled).toBe(false);
+		expect(host.calls).toEqual(['saveSettings', 'syncServerStatusBar']);
+	});
+
+	it.each<[BindingKey, unknown]>([
+		['audit.enabled', false],
+		['audit.logDirectory', 'Meta/logs'],
+		['audit.logFileName', 'kado.log'],
+		['audit.maxSizeMb', 2],
+		['audit.maxRetainedLogs', 4],
+		['debugLogging', true],
+		['server.rateLimitMaxRequests', 50],
+		['server.rateLimitWindowSeconds', 10],
+		['security.listMode', false],
+		['security.allowActiveNote', true],
+		['security.allowOtherNotes', true],
+		['renameWhenLinkUpdateOff', true],
+		['renameTimeoutSeconds', 30],
+		[KEY('listMode'), false],
+	])('%s applies live through saveSettings only', async (key, value) => {
+		await bindings.set(key, value);
+		expect(host.calls).toEqual(['saveSettings']);
+	});
+});
+
+describe('SettingsBindings.set — no structural refresh from text/number keys', () => {
+	it.each<[BindingKey, unknown]>([
+		['server.port', '8081'],
+		['server.rateLimitMaxRequests', '30'],
+		['server.rateLimitWindowSeconds', '6'],
+		['renameTimeoutSeconds', '90'],
+		['audit.logDirectory', 'Meta'],
+		['audit.logFileName', 'x.log'],
+		['audit.maxSizeMb', '3'],
+		['audit.maxRetainedLogs', '2'],
+		[KEY('label'), 'Claude'],
+	])('%s only saves', async (key, value) => {
+		const refresh = {update: 0, display: 0};
+		const spied = Object.assign(host, {
+			update: () => { refresh.update++; },
+			display: () => { refresh.display++; },
+		});
+		await new SettingsBindings(spied).set(key, value);
+		expect(host.calls).toEqual(['saveSettings']);
+		expect(refresh).toEqual({update: 0, display: 0});
+	});
+});
