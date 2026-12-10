@@ -433,3 +433,28 @@ describe('SettingsBindings.set — failure paths', () => {
 		expect(host.calls).toEqual(['saveSettings', 'stopServer', 'syncServerStatusBar']);
 	});
 });
+
+describe('SettingsBindings.validate — value check for control validate hooks', () => {
+	it('returns the set() rejection message without mutating or saving', () => {
+		const before = structuredClone(host.config);
+		expect(bindings.validate('server.port', 70000)).toBe('Port must be a whole number from 1 to 65535');
+		expect(bindings.validate('audit.logDirectory', '../x')).toMatch(/vault-relative/);
+		expect(host.config).toEqual(before);
+		expect(host.calls).toEqual([]);
+	});
+
+	it('returns undefined for an accepted value and leaves the config untouched', () => {
+		expect(bindings.validate('server.port', 8080)).toBeUndefined();
+		expect(host.config.server.port).toBe(23026);
+	});
+
+	it('checks the value only: the running-server lock is not a validation error', () => {
+		host.running = true;
+		expect(bindings.validate('server.port', 23026)).toBeUndefined();
+		expect(bindings.validate('server.port', 0)).toMatch(/1 to 65535/);
+	});
+
+	it('reports an unknown key', () => {
+		expect(bindings.validate('key:k_missing00000.enabled' as BindingKey, true)).toBe('Unknown setting: key:k_missing00000.enabled');
+	});
+});

@@ -64,6 +64,24 @@ export class SettingsBindings {
 	}
 
 	/**
+	 * The message `set` would reject `value` with, or undefined when it is
+	 * accepted. Checks the value only, on a copy: nothing is written or saved.
+	 * The running-server lock is left to the control's `disabled` and to `set`,
+	 * because Obsidian runs `validate` on mount and a locked control would
+	 * otherwise show an error for its own stored value.
+	 */
+	validate(key: BindingKey, value: unknown): string | undefined {
+		const resolved = this.resolve(key);
+		if (!resolved) return `Unknown setting: ${key}`;
+		try {
+			resolved.check(value);
+			return undefined;
+		} catch (error) {
+			return error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	/**
 	 * Validate → write → save → effect. Throws a user-facing message on rejection.
 	 *
 	 * Failure policy: validation throws before any mutation. If `saveSettings`
@@ -106,6 +124,7 @@ export class SettingsBindings {
 				return () => restoreInPlace(target, saved);
 			},
 			write: value => binding.write(target, value, host),
+			check: value => binding.write(structuredClone(target), value, stoppedView(host)),
 			effect: async () => { await binding.effect?.(host); },
 		};
 	}
@@ -116,7 +135,21 @@ interface ResolvedBinding {
 	/** Snapshots the target; the returned function restores it in place. */
 	restorePoint(): () => void;
 	write(value: unknown): void;
+	/** Runs the write's validation against a throwaway copy of the target. */
+	check(value: unknown): void;
 	effect(): Promise<void>;
+}
+
+/** The host as seen by `validate`: the server lock never applies to a value check. */
+function stoppedView(host: SettingsHost): SettingsHost {
+	return {
+		getConfig: () => host.getConfig(),
+		saveSettings: () => host.saveSettings(),
+		startServer: server => host.startServer(server),
+		stopServer: () => host.stopServer(),
+		isServerRunning: () => false,
+		syncServerStatusBar: () => host.syncServerStatusBar(),
+	};
 }
 
 function hasOwn(table: object, key: string): boolean {
