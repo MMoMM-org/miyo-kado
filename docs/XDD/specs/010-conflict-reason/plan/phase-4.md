@@ -54,6 +54,7 @@ Proves the feature end to end and documents the contract clients build against.
   5. Success: behaviour confirmed in a real Obsidian `[ref: PRD/F1.3, F3.1]`
   6. Result (2026-12-10): live T-CR.1–T-CR.4 pass on the host (modified-mismatch, modified-required for update and create, already-exists on rename); audit log shows the matching `failed` entries. Manual editor-unsaved check skipped by the user — covered end to end by the integration tests.
 
-- [ ] **T4.4 Release and Tomo reply** `[activity: validate]`
+- [x] **T4.4 Release and Tomo reply** `[activity: validate]`
 
   - Full validation command green; open PR with a `feat:` title (minor release, expected 1.5.0). After the release: reply to Tomo in `_outbox/for-tomo/` with the field name `reason`, the five values and the shipped version; set the Tomo handoff `status: done` with the PR/version note. `[ref: PRD/F4.3]`
+  - Result (2026-12-10): PR #159 opened (`feat:`, expected 1.5.0). Tomo reply follows the release; tracked in the Tomo handoff.

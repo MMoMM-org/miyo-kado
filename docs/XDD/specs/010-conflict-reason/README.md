@@ -5,10 +5,10 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-09 |
-| **Current Phase** | Ready |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
-| **Last Updated** | 2026-12-09 |
+| **Last Updated** | 2026-12-10 |
 
 ## Documents
 
@@ -40,6 +40,7 @@
 | 2026-12-09 | Plan written: 4 phases, no parallel tasks | Phases: reasons at source → wire + hints → audited failures → docs/integration/live. Sequential because tasks share handler files and one working tree (parallel implementers race on commits). |
 | 2026-12-09 | Deviation: create on an existing path answers `modified-required`, not `already-exists` | Found in T4.1: the guard cannot tell a create from an update without expectedModified and refuses first. User chose: keep behaviour, document it, widen the modified-required hint with the create intent. PRD F1 criterion split, SDD hint table and AC updated. |
 | 2026-12-09 | Deviation: `editor-unsaved` message reworded | Found in T4.2 review: the frozen message said "Re-read it and retry" while the hint says re-reading alone does not help; both appear in one body. User chose to reword the message to "Save or close it … then re-read and retry". Clients branch on `reason`, not message text. |
+| 2026-12-10 | Implementation complete | PR #159 (feat/conflict-reason, `feat:` → expected 1.5.0): CONFLICT `reason` (5 values) + hint per reason, audit `failed` entries, docs; 1906/1906 tests; live T-CR.1–4 pass. |
 
 ## Context
 
