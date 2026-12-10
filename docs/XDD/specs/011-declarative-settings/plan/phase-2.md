@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Definition builders"
-status: pending
+status: in_progress
 version: "1.0"
 phase: 2
 ---
@@ -58,6 +58,7 @@ Builds every part of the new definition tree, one area per task, each fully test
      - paths/tag rules/search tags render rows reuse the components; add/remove saves and calls `update()`; edits save without `update()` `[ref: PRD/F3.1, F3.3]`
      - page `status` is `'warning'` in blacklist mode with no rules, inline warning row visible under the same condition (Should)
      - render rows return cleanup/undefined, never the Setting
+     - note (T2.1): pages/lists have no `aliases` field in the 1.16 typings — put the SDD aliases on rows inside the page/list; reuse `DefinitionContext` and `test/settings/definitions/context-fixture.ts`
   3. Implement: `src/settings/definitions/security.ts`
   4. Validate: scoped tests, full validation command
   5. Success: Global security parity `[ref: SDD/Acceptance Criteria; F3]`
