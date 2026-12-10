@@ -97,7 +97,7 @@ describe('KadoSettingsTab', () => {
 	});
 
 	describe('getSettingDefinitions', () => {
-		it('returns header → general rows → groups → pages in SDD order', () => {
+		it('returns header → Status/Enable → groups and pages in the owner order', () => {
 			const {tab, plugin} = makeTab();
 			const items = tab.getSettingDefinitions();
 			expect(items.map(label)).toEqual([
@@ -105,13 +105,13 @@ describe('KadoSettingsTab', () => {
 				'render:Status',
 				'row:Enable',
 				'group:Server',
-				'group:API keys',
 				'group:Rename',
+				'page:Global security',
+				'group:API keys',
+				'page:Permission test',
 				'group:Audit logging',
 				'group:Developer',
 				'group:Backup & restore',
-				'page:Global security',
-				'page:Permission test',
 			]);
 		});
 

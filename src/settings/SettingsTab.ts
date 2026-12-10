@@ -2,7 +2,8 @@
  * KadoSettingsTab — the declarative settings tab (spec 011, ADR-1/ADR-5).
  *
  * A thin shell over the definition builders: it assembles one
- * DefinitionContext, returns header → general rows and groups → pages from
+ * DefinitionContext, returns the header and the general definitions (with
+ * the security page, key list and Permission test page in their slots) from
  * getSettingDefinitions(), and routes every control value through
  * SettingsBindings (validate → write → save → effect). It never draws rows
  * itself; Obsidian renders the tree and re-evaluates predicates on
@@ -69,9 +70,11 @@ export class KadoSettingsTab extends PluginSettingTab {
 		const ctx = this.ctx;
 		return [
 			buildHeaderDefinition(ctx),
-			...buildGeneralDefinitions(ctx, {apiKeys: buildApiKeysList(ctx)}),
-			buildSecurityPage(ctx),
-			buildPermissionTestPage(ctx, this.dryRunState),
+			...buildGeneralDefinitions(ctx, {
+				securityPage: buildSecurityPage(ctx),
+				apiKeys: buildApiKeysList(ctx),
+				permissionTestPage: buildPermissionTestPage(ctx, this.dryRunState),
+			}),
 		];
 	}
 

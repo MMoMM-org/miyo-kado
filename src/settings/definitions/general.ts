@@ -1,7 +1,8 @@
 /**
  * General settings definitions (spec 011, PRD F2/F3/F5): the headingless
- * Status/Enable rows, then the groups Server, API keys, Rename, Audit logging, Developer
- * and Backup & restore (composed from backup.ts).
+ * Status/Enable rows, then Server, Rename, the Global security page, API
+ * keys, the Permission test page, Audit logging, Developer and Backup &
+ * restore (composed from backup.ts) — the top-level order of Kado's tab.
  *
  * Plain rows are native controls keyed by BindingKey, so the tab's
  * get/setControlValue route them to SettingsBindings, and their `validate`
@@ -11,13 +12,15 @@
  * render rows or actions. The import action swaps the whole config through
  * `ctx.replaceConfig`, which fixes defect 5 (stale `plugin.settings`).
  *
- * The API keys group is a slot filled by definitions/api-key.ts
- * (buildApiKeysList), so this file does not depend on the key pages.
+ * The Global security page, the API keys list and the Permission test page
+ * are slots filled by their own builders (security.ts, api-key.ts,
+ * PermissionTestPage.ts), so this file does not depend on them.
  */
 
 import type {
 	SettingDefinitionItem,
 	SettingDefinitionList,
+	SettingDefinitionPage,
 	SettingGroupItem,
 	ToggleComponent,
 } from 'obsidian';
@@ -39,8 +42,12 @@ export const API_KEYS_HEADING = 'API keys';
 export const KEYS_REQUIRING_UPDATE: ReadonlySet<BindingKey> = new Set<BindingKey>(['server.enabled']);
 
 export interface GeneralSlots {
+	/** The Global security page, built by definitions/security.ts (buildSecurityPage). */
+	securityPage: SettingDefinitionPage<BindingKey>;
 	/** The API keys list, built by definitions/api-key.ts (buildApiKeysList). */
 	apiKeys: SettingDefinitionList<BindingKey>;
+	/** The Permission test page, built by pages/PermissionTestPage.ts. */
+	permissionTestPage: SettingDefinitionPage<BindingKey>;
 }
 
 const SERVER_ALIASES = ['MCP server', 'HTTP'];
@@ -58,8 +65,10 @@ export function buildGeneralDefinitions(ctx: DefinitionContext, slots: GeneralSl
 			control: {type: 'toggle', key: 'server.enabled'},
 		},
 		serverGroup(ctx),
-		slots.apiKeys,
 		renameGroup(ctx),
+		slots.securityPage,
+		slots.apiKeys,
+		slots.permissionTestPage,
 		auditGroup(ctx),
 		developerGroup(),
 		backupGroup(ctx),

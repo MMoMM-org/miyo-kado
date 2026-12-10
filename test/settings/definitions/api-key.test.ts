@@ -22,6 +22,7 @@ import {
 	buildApiKeysList,
 } from '../../../src/settings/definitions/api-key';
 import {API_KEYS_HEADING, buildGeneralDefinitions} from '../../../src/settings/definitions/general';
+import type {BindingKey} from '../../../src/settings/bindings';
 import {ConfirmModal} from '../../../src/settings/components/ConfirmModal';
 import {openNotesWording} from '../../../src/settings/components/OpenNotesSection';
 import {findById, findGroupByHeading, getByName, isGroup, isPage, isRender, renderRow, walkItems} from '../definition-tree';
@@ -198,7 +199,9 @@ describe('API keys list', () => {
 
 	it('is placed in the API keys slot of the General definitions', () => {
 		const keys = buildApiKeysList(fx.ctx);
-		expect(buildGeneralDefinitions(fx.ctx, {apiKeys: keys})).toContain(keys);
+		const page = (name: string): SettingDefinitionPage<BindingKey> => ({type: 'page', name, items: []});
+		const slots = {securityPage: page('Global security'), apiKeys: keys, permissionTestPage: page('Permission test')};
+		expect(buildGeneralDefinitions(fx.ctx, slots)).toContain(keys);
 	});
 });
 

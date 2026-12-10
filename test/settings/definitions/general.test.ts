@@ -11,6 +11,7 @@ import type {
 	SettingDefinitionAction,
 	SettingDefinitionBase,
 	SettingDefinitionItem,
+	SettingDefinitionPage,
 	SettingDefinitionRender,
 } from 'obsidian';
 import {Notice, TFile} from '../../__mocks__/obsidian';
@@ -18,10 +19,12 @@ import {
 	API_KEYS_HEADING,
 	KEYS_REQUIRING_UPDATE,
 	buildGeneralDefinitions,
+	type GeneralSlots,
 } from '../../../src/settings/definitions/general';
+import type {BindingKey} from '../../../src/settings/bindings';
 import {buildApiKeysList} from '../../../src/settings/definitions/api-key';
 import {RenameRiskModal} from '../../../src/settings/components/RenameRiskModal';
-import {findGroupByHeading, getByName, isGroup, isRender, renderRow, walkItems} from '../definition-tree';
+import {findGroupByHeading, getByName, isGroup, isPage, isRender, renderRow, walkItems} from '../definition-tree';
 import {flush, makeContext, type ContextFixture} from './context-fixture';
 
 type AnyControl = SettingControl & {
@@ -32,8 +35,17 @@ type AnyControl = SettingControl & {
 let fx: ContextFixture;
 let items: SettingDefinitionItem[];
 
+/** Stand-ins for the security and Permission test pages (built by their own modules). */
+function stubPage(name: string): SettingDefinitionPage<BindingKey> {
+	return {type: 'page', name, items: []};
+}
+
+function slots(apiKeys = buildApiKeysList(fx.ctx)): GeneralSlots {
+	return {securityPage: stubPage('Global security'), apiKeys, permissionTestPage: stubPage('Permission test')};
+}
+
 function build(): SettingDefinitionItem[] {
-	return buildGeneralDefinitions(fx.ctx, {apiKeys: buildApiKeysList(fx.ctx)}) as SettingDefinitionItem[];
+	return buildGeneralDefinitions(fx.ctx, slots()) as SettingDefinitionItem[];
 }
 
 beforeEach(() => {
@@ -88,10 +100,19 @@ describe('order and headings', () => {
 		expect((items[1] as SettingDefinitionBase).name).toBe('Enable');
 	});
 
-	it('then has exactly the six groups in order', () => {
-		const headings = items.filter(isGroup).map(g => g.heading);
-		expect(headings).toEqual(['Server', 'API keys', 'Rename', 'Audit logging', 'Developer', 'Backup & restore']);
-		expect(items.slice(2).every(isGroup)).toBe(true);
+	it('then has the groups and pages in order', () => {
+		const labels = items.slice(2).map(i => (isPage(i) ? `page:${i.name}` : isGroup(i) ? `group:${i.heading ?? ''}` : 'row'));
+		expect(labels).toEqual([
+			'group:Server', 'group:Rename', 'page:Global security', 'group:API keys',
+			'page:Permission test', 'group:Audit logging', 'group:Developer', 'group:Backup & restore',
+		]);
+	});
+
+	it('places the page slots it was given, untouched', () => {
+		const given = slots();
+		const built = buildGeneralDefinitions(fx.ctx, given) as SettingDefinitionItem[];
+		expect(built).toContain(given.securityPage);
+		expect(built).toContain(given.permissionTestPage);
 	});
 
 	it('uses no heading containing "settings", "General" or "Kado"', () => {
@@ -107,7 +128,7 @@ describe('order and headings', () => {
 
 	it('places the API keys slot it was given, untouched', () => {
 		const list = buildApiKeysList(fx.ctx);
-		const built = buildGeneralDefinitions(fx.ctx, {apiKeys: list}) as SettingDefinitionItem[];
+		const built = buildGeneralDefinitions(fx.ctx, slots(list)) as SettingDefinitionItem[];
 		expect(built).toContain(list);
 		expect(list.heading).toBe(API_KEYS_HEADING);
 		expect(list.type).toBe('list');
