@@ -33,7 +33,7 @@ Documents the new settings, proves them in a real Obsidian, and ships.
 
   1. Prime: `docs/configuration.md`, `README.md`, `docs/example-configs.md`, `docs/api-reference.md`, `docs/how-it-works.md`, `docs/development.md`, `docs/live-testing.md`, `docs/ai/memory/troubleshooting.md` (lines in `research.md`) `[ref: PRD/F6.1, F6.2]`
   2. Test: doc review checklist — no "tab" wording for Kado's own settings areas; sections/pages named as in the UI; search mentioned; Obsidian ≥ 1.14 stated in README and installation; key on/off documented; troubleshooting hot-reload entry says `update()`; screenshots marked TODO (#137) where stale; `THIRD_PARTY_NOTICES.md` linked from README
-  3. Implement: doc edits; memory entry in `docs/ai/memory/decisions.md` (declarative settings, key ref, bindings)
+  3. Implement: doc edits; memory entry in `docs/ai/memory/decisions.md` (declarative settings, key ref, bindings); `docs/development.md` L60 still lists `tabs/` as "General, GlobalSecurity, ApiKey tab renderers" (T3.2 review); reword history-style source comments left by the cut-over: `definitions/security.ts:58` "Parity with the old tab…" and the "replaces tabs/X.ts" / "at the Phase 3 cut-over" file headers in `definitions/api-key.ts`, `security.ts`, `general.ts` (T3.2 review, advisory)
   4. Validate: links resolve; lint unaffected
   5. Success: PRD F6.1, F6.2 `[ref: PRD/F6.1, F6.2]`
 
