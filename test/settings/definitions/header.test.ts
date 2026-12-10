@@ -33,7 +33,26 @@ describe('buildHeaderDefinition', () => {
 		expect(setting.settingEl.classList.contains('kado-settings-header')).toBe(true);
 	});
 
-	it('returns no cleanup (static content)', () => {
-		expect(renderRow(item).cleanup).toBeUndefined();
+	it('returns a cleanup that removes the class, the content and the hidden info area', () => {
+		const {setting, cleanup} = renderRow(item);
+		const before = setting.settingEl.children.length;
+		expect(cleanup).toBeTypeOf('function');
+		cleanup?.();
+		expect(setting.settingEl.classList.contains('kado-settings-header')).toBe(false);
+		expect(setting.infoEl.hidden).toBe(false);
+		expect(setting.settingEl.querySelector('.kado-tagline')).toBeNull();
+		expect(setting.settingEl.querySelector('img.kado-header-hanko')).toBeNull();
+		expect(setting.settingEl.children.length).toBeLessThan(before);
+	});
+
+	it('renders exactly one header when the row is reused (render, cleanup, render)', () => {
+		const {setting, cleanup} = renderRow(item);
+		cleanup?.();
+		const again = item.render(setting as unknown as Parameters<typeof item.render>[0], undefined as never);
+		expect(setting.settingEl.querySelectorAll('.kado-tagline')).toHaveLength(1);
+		expect(setting.settingEl.querySelectorAll('img.kado-header-hanko')).toHaveLength(1);
+		expect(setting.settingEl.classList.contains('kado-settings-header')).toBe(true);
+		expect(setting.infoEl.hidden).toBe(true);
+		expect(again).toBeTypeOf('function');
 	});
 });

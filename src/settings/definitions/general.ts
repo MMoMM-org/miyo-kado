@@ -166,7 +166,12 @@ function renameGroup(ctx: DefinitionContext): Item {
 				desc: renameRiskDesc(),
 				visible: () => !autoUpdate(),
 				render: (setting) => {
-					setting.addToggle(toggle => bindRenameOptIn(ctx, toggle));
+					let added: ToggleComponent | undefined;
+					setting.addToggle((toggle) => {
+						added = toggle;
+						bindRenameOptIn(ctx, toggle);
+					});
+					return () => added?.toggleEl.remove();
 				},
 			},
 			{

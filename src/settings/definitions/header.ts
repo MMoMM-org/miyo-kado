@@ -13,9 +13,16 @@ export function buildHeaderDefinition(ctx: {manifest: PluginManifest}): SettingD
 		name: ctx.manifest.name,
 		searchable: false,
 		render: (setting) => {
+			const rowEl = setting.settingEl;
+			const existing = new Set<Element>(Array.from(rowEl.children));
 			setting.infoEl.hidden = true;
-			setting.settingEl.addClass('kado-settings-header');
-			new HeaderSection({plugin: {manifest: ctx.manifest}}).render(setting.settingEl);
+			rowEl.addClass('kado-settings-header');
+			new HeaderSection({plugin: {manifest: ctx.manifest}}).render(rowEl);
+			return () => {
+				Array.from(rowEl.children).filter(child => !existing.has(child)).forEach(child => child.remove());
+				rowEl.removeClass('kado-settings-header');
+				setting.infoEl.hidden = false;
+			};
 		},
 	};
 }

@@ -233,11 +233,20 @@ describe('Rename group', () => {
 			return {toggle, set, onOpen, modal, button, cleanup};
 		}
 
-		it('renders the toggle with the current value and no cleanup', () => {
+		it('renders the toggle with the current value and a cleanup', () => {
 			fx.host.config.renameWhenLinkUpdateOff = true;
 			const {toggle, cleanup} = setup();
 			expect(toggle.getAttribute('aria-checked')).toBe('true');
-			expect(cleanup).toBeUndefined();
+			expect(cleanup).toBeTypeOf('function');
+		});
+
+		it('cleanup removes the toggle; rendering the reused row again leaves exactly one', () => {
+			const item = renderItem(OPT_IN);
+			const {setting, cleanup} = renderRow(item);
+			cleanup?.();
+			expect(setting.controlEl.querySelectorAll('[role="switch"]')).toHaveLength(0);
+			item.render(setting as unknown as Parameters<typeof item.render>[0], undefined as never);
+			expect(setting.controlEl.querySelectorAll('[role="switch"]')).toHaveLength(1);
 		});
 
 		it('turning on opens RenameRiskModal and changes nothing before confirm', async () => {
