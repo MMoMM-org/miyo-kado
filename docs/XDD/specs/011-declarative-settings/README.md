@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-10 |
-| **Current Phase** | Ready |
+| **Current Phase** | Implemented |
 | **Decomposition tier** | Incremental |
 | **Model tier** | hard |
 | **Last Updated** | 2026-12-10 |
@@ -55,6 +55,7 @@
 | 2026-12-10 | Live check: Access mode as dropdown | The toggle's mode-dependent desc is not refreshed by Obsidian on the operated row; Whitelist/Blacklist dropdown with static desc (owner) |
 | 2026-12-10 | Live check: Import as button | Action rows run without user activation, so the file chooser was refused; render row with an Import button |
 | 2026-12-10 | Port range → issue #165 | Limit the server port to the user port range; separate change (owner) |
+| 2026-12-10 | Implementation complete | Shipped in Kado 1.6.0 via PR #167 (merge 5a7d515); minAppVersion 1.14.0; follow-ups #164, #165, #166, #137; Kokoro handoff ADR-032 set to done |
 
 ## Context
 
