@@ -1,125 +1,122 @@
 /**
- * KadoSettingsTab — tab-based settings UI shell.
+ * KadoSettingsTab — the declarative settings tab (spec 011, ADR-1/ADR-5).
  *
- * Renders a manifest-driven header (HeaderSection), a horizontal tab bar with
- * scroll overflow, and routes to GeneralTab, GlobalSecurityTab, or ApiKeyTab.
+ * A thin shell over the definition builders: it assembles one
+ * DefinitionContext, returns the header and the general definitions (with
+ * the security page, key list and Permission test page in their slots) from
+ * getSettingDefinitions(), and routes every control value through
+ * SettingsBindings (validate → write → save → effect). It never draws rows
+ * itself; Obsidian renders the tree and re-evaluates predicates on
+ * refreshDomState(). Structural changes (server state, list mode, key label/
+ * enabled/mode, key creation, import) rebuild the tree with update().
  */
 
-import {App, PluginSettingTab} from 'obsidian';
+import {App, Notice, PluginSettingTab} from 'obsidian';
+import type {SettingDefinitionItem} from 'obsidian';
 import type KadoPlugin from '../main';
-import {renderGeneralTab} from './tabs/GeneralTab';
-import {renderGlobalSecurityTab} from './tabs/GlobalSecurityTab';
-import {renderApiKeyTab} from './tabs/ApiKeyTab';
-import {renderDryRunTab, createDryRunState, type DryRunState} from './tabs/DryRunTab';
-import {HeaderSection} from './HeaderSection';
+import {SettingsBindings, type BindingKey, type SettingsHost} from './bindings';
+import {reportSaveFailure, type DefinitionContext} from './definitions/context';
+import {buildHeaderDefinition} from './definitions/header';
+import {buildGeneralDefinitions, KEYS_REQUIRING_UPDATE} from './definitions/general';
+import {buildSecurityPage, SECURITY_KEYS_REQUIRING_UPDATE} from './definitions/security';
+import {apiKeyRequiresUpdate, buildApiKeysList} from './definitions/api-key';
+import {browserJsonFileIo} from './definitions/json-file';
+import {buildPermissionTestPage} from './pages/PermissionTestPage';
+import {createDryRunState, type DryRunState} from './pages/DryRunForm';
+import {KADO_ICON_ID} from './kado-icon';
+
+const READ_FAILED = 'Import failed: could not read the file';
+
+/**
+ * Marks an error thrown by the plugin's save, so the tab can tell it apart from a rejected value.
+ * persist() in definitions/context.ts logs this wrapper, not the original error; that is in `.reason`.
+ */
+class SaveFailure extends Error {
+	constructor(readonly reason: unknown) {
+		super('Could not save Kado settings');
+	}
+}
+
+/** True when a change to `key` alters rows that only a rebuild redraws (render rows, descs, page names). */
+function requiresUpdate(key: BindingKey): boolean {
+	return KEYS_REQUIRING_UPDATE.has(key) || SECURITY_KEYS_REQUIRING_UPDATE.has(key) || apiKeyRequiresUpdate(key);
+}
 
 export class KadoSettingsTab extends PluginSettingTab {
-	plugin: KadoPlugin;
-	private activeTab = 'general';
-	/** Preserved across re-renders so clicking a tab doesn't reset the strip to the left. */
-	private tabStripScroll = 0;
-	private readonly headerSection: HeaderSection;
-	/** Persisted across re-renders so switching keys/tabs keeps the dry-run form. */
-	private readonly dryRunState: DryRunState = createDryRunState();
+	icon = KADO_ICON_ID;
+	/** Permission test form state; outlives page instances and update() rebuilds. */
+	readonly dryRunState: DryRunState = createDryRunState();
+	private readonly ctx: DefinitionContext;
 
-	constructor(app: App, plugin: KadoPlugin) {
-		super(app, plugin);
-		this.plugin = plugin;
-		this.headerSection = new HeaderSection({plugin});
-	}
-
-	display(): void {
-		const {containerEl} = this;
-		// Capture the current tab-strip scroll BEFORE emptying, so a re-render
-		// (tab click, onRedisplay) restores it instead of snapping back to the left.
-		const priorStrip = containerEl.querySelector('.kado-tab-strip');
-		if (priorStrip) this.tabStripScroll = (priorStrip as HTMLElement).scrollLeft;
-		containerEl.empty();
-		containerEl.classList.add('kado-settings');
-
-		// Manifest-driven header (name, version, author, documentation, tagline,
-		// hanko image). Rendered once per display() call.
-		const headerContainer = containerEl.createDiv({cls: 'kado-settings-header'});
-		this.headerSection.render(headerContainer);
-
-		// Tab bar
-		const config = this.plugin.configManager.getConfig();
-		const tabBar = containerEl.createDiv({cls: 'kado-tab-bar'});
-
-		const scrollLeft = tabBar.createEl('button', {cls: 'kado-tab-scroll kado-tab-scroll-left', attr: {'aria-label': 'Scroll tabs left'}});
-		scrollLeft.createSpan({text: '\u2039', attr: {'aria-hidden': 'true'}});
-		const tabStrip = tabBar.createDiv({cls: 'kado-tab-strip', attr: {role: 'tablist'}});
-		const scrollRight = tabBar.createEl('button', {cls: 'kado-tab-scroll kado-tab-scroll-right', attr: {'aria-label': 'Scroll tabs right'}});
-		scrollRight.createSpan({text: '\u203a', attr: {'aria-hidden': 'true'}});
-
-		const updateScrollButtons = (): void => {
-			scrollLeft.toggleClass('kado-hidden', tabStrip.scrollLeft <= 0);
-			scrollRight.toggleClass('kado-hidden',
-				tabStrip.scrollLeft >= tabStrip.scrollWidth - tabStrip.clientWidth - 1);
+	constructor(app: App, private readonly kado: KadoPlugin) {
+		super(app, kado);
+		const host = this.createHost();
+		this.ctx = {
+			app,
+			manifest: kado.manifest,
+			host,
+			bindings: new SettingsBindings(host),
+			replaceConfig: config => kado.replaceConfig(config),
+			createApiKey: label => kado.configManager.generateApiKey(label),
+			alwaysUpdateLinks: () => kado.alwaysUpdateLinks(),
+			update: () => this.update(),
+			refreshDomState: () => this.refreshDomState(),
+			openSettings: () => kado.openSettings(),
+			notice: message => { new Notice(message); },
+			files: browserJsonFileIo(() => { new Notice(READ_FAILED); }),
 		};
-		scrollLeft.addEventListener('click', () => {
-			tabStrip.scrollLeft -= 120;
-			window.setTimeout(updateScrollButtons, 150);
-		});
-		scrollRight.addEventListener('click', () => {
-			tabStrip.scrollLeft += 120;
-			window.setTimeout(updateScrollButtons, 150);
-		});
-		tabStrip.addEventListener('scroll', updateScrollButtons);
-
-		// Add tabs
-		this.addTab(tabStrip, 'general', 'General');
-		this.addTab(tabStrip, 'security', 'Global Security');
-		this.addTab(tabStrip, 'dry-run', 'Permission Test');
-		for (const key of config.apiKeys) {
-			this.addTab(tabStrip, `key-${key.id}`, `API Key \u00b7 ${key.label}`);
-		}
-
-		// Content area
-		const contentEl = containerEl.createDiv({cls: 'kado-tab-content', attr: {role: 'tabpanel', id: 'kado-tab-content'}});
-		this.renderActiveTab(contentEl);
-
-		// Defer to after layout: restore the preserved scroll position, then sync
-		// the ‹ › button visibility to it.
-		window.setTimeout(() => {
-			tabStrip.scrollLeft = this.tabStripScroll;
-			updateScrollButtons();
-		}, 50);
 	}
 
-	private addTab(tabStrip: HTMLElement, id: string, label: string): void {
-		const isActive = id === this.activeTab;
-		const tab = tabStrip.createEl('button', {
-			cls: `kado-tab${isActive ? ' is-active' : ''}`,
-			text: label,
-			attr: {
-				role: 'tab',
-				'aria-selected': String(isActive),
-				'aria-controls': 'kado-tab-content',
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		const ctx = this.ctx;
+		return [
+			buildHeaderDefinition(ctx),
+			...buildGeneralDefinitions(ctx, {
+				securityPage: buildSecurityPage(ctx),
+				apiKeys: buildApiKeysList(ctx),
+				permissionTestPage: buildPermissionTestPage(ctx, this.dryRunState),
+			}),
+		];
+	}
+
+	getControlValue(key: string): unknown {
+		return this.ctx.bindings.get(key as BindingKey);
+	}
+
+	/**
+	 * Writes through the bindings. A rejected value shows its own message, a
+	 * failed save the shared save-failure notice; either way nothing invalid
+	 * is stored, and the tree is rebuilt so the controls show the stored values.
+	 */
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		const bindingKey = key as BindingKey;
+		try {
+			await this.ctx.bindings.set(bindingKey, value);
+		} catch (error) {
+			if (error instanceof SaveFailure) reportSaveFailure(this.ctx, error.reason);
+			else this.ctx.notice(error instanceof Error ? error.message : String(error));
+			this.update();
+			return;
+		}
+		if (requiresUpdate(bindingKey)) this.update();
+	}
+
+	/** The plugin as SettingsHost, with save errors tagged (read lazily, so test stubs apply). */
+	private createHost(): SettingsHost {
+		const kado = this.kado;
+		return {
+			getConfig: () => kado.getConfig(),
+			saveSettings: async () => {
+				try {
+					await kado.saveSettings();
+				} catch (error) {
+					throw new SaveFailure(error);
+				}
 			},
-		});
-		tab.addEventListener('click', () => {
-			this.activeTab = id;
-			this.display();
-		});
-	}
-
-	private renderActiveTab(contentEl: HTMLElement): void {
-		const onRedisplay = (): void => this.display();
-		const onSwitchTab = (tab: string): void => {
-			this.activeTab = tab;
-			this.display();
+			startServer: server => kado.startServer(server),
+			stopServer: () => kado.stopServer(),
+			isServerRunning: () => kado.isServerRunning(),
+			syncServerStatusBar: () => kado.syncServerStatusBar(),
 		};
-
-		if (this.activeTab === 'general') {
-			renderGeneralTab(contentEl, this.plugin, onRedisplay, onSwitchTab);
-		} else if (this.activeTab === 'security') {
-			renderGlobalSecurityTab(contentEl, this.plugin, onRedisplay);
-		} else if (this.activeTab === 'dry-run') {
-			renderDryRunTab(contentEl, this.plugin, this.dryRunState);
-		} else if (this.activeTab.startsWith('key-')) {
-			const keyId = this.activeTab.slice(4);
-			renderApiKeyTab(contentEl, this.plugin, keyId, onRedisplay, onSwitchTab);
-		}
 	}
 }

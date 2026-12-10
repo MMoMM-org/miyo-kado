@@ -46,6 +46,11 @@ const WORDING = {
 	},
 } as const satisfies Record<ListMode, Record<OpenNotesScopeContext, Record<'active' | 'other', string>>>;
 
+/** Descriptions of the two open-notes toggles for a list mode and scope (shared with the declarative definitions). */
+export function openNotesWording(listMode: ListMode, scope: OpenNotesScopeContext): {active: string; other: string} {
+	return WORDING[listMode][scope];
+}
+
 export function renderOpenNotesSection(
 	containerEl: HTMLElement,
 	state: OpenNotesSectionState,
@@ -55,7 +60,7 @@ export function renderOpenNotesSection(
 ): void {
 	containerEl.createDiv({cls: 'kado-section-label', text: 'Open Notes'});
 
-	const wording = WORDING[listMode][scope];
+	const wording = openNotesWording(listMode, scope);
 
 	new Setting(containerEl)
 		.setName('Active note')

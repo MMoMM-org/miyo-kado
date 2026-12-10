@@ -10,6 +10,7 @@
 import {describe, it, expect, vi} from 'vitest';
 import {ConfigManager} from '../../src/core/config-manager';
 import type {KadoConfig, ApiKeyConfig, PathPermission} from '../../src/types/canonical';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -107,6 +108,7 @@ describe('ConfigManager.load()', () => {
 	it('preserves stored apiKeys array through merge', async () => {
 		const storedKey: ApiKeyConfig = {
 			id: 'kado_abc-def',
+			ref: TEST_KEY_REF,
 			label: 'Test Key',
 			enabled: true,
 			createdAt: 1700000000000,
@@ -225,6 +227,42 @@ describe('ConfigManager.generateApiKey()', () => {
 		const key2 = manager.generateApiKey('B');
 		expect(key1.id).not.toBe(key2.id);
 	});
+
+	it('assigns a stable non-secret ref (k_ + 12 base36 chars)', () => {
+		const {manager} = makeConfigManager();
+		const key = manager.generateApiKey('Client');
+		expect(key.ref).toMatch(/^k_[0-9a-z]{12}$/);
+	});
+
+	it('never derives the ref from the secret', () => {
+		const {manager} = makeConfigManager();
+		const key = manager.generateApiKey('Client');
+		expect(key.ref).not.toBe(key.id);
+		expect(key.id).not.toContain(key.ref);
+		expect(key.ref).not.toContain(key.id);
+	});
+
+	it('gives a ref that does not collide with existing keys', async () => {
+		const {manager} = makeConfigManager({apiKeys: [{id: 'kado_x', label: 'X', ref: 'k_aaaaaaaaaaaa'}]});
+		await manager.load();
+		const refs = [manager.getConfig().apiKeys[0]!.ref];
+		for (let i = 0; i < 50; i++) refs.push(manager.generateApiKey(`K${i}`).ref);
+		expect(new Set(refs).size).toBe(refs.length);
+	});
+});
+
+describe('ConfigManager.load() — key ref backfill', () => {
+	it('backfills a ref for stored keys without one and keeps it across save → load', async () => {
+		const {manager, saveSpy} = makeConfigManager({apiKeys: [{id: 'kado_x', label: 'X'}]});
+		await manager.load();
+		const ref = manager.getConfig().apiKeys[0]!.ref;
+		expect(ref).toMatch(/^k_[0-9a-z]{12}$/);
+
+		await manager.save();
+		const {manager: reloaded} = makeConfigManager(saveSpy.mock.calls[0]![0]);
+		await reloaded.load();
+		expect(reloaded.getConfig().apiKeys[0]!.ref).toBe(ref);
+	});
 });
 
 // ---------------------------------------------------------------------------
@@ -295,6 +333,7 @@ describe('ConfigManager.load() migration: "/" → "**"', () => {
 	it('migrates path "/" in API key paths to "**"', async () => {
 		const storedKey: ApiKeyConfig = {
 			id: 'kado_abc-migration',
+			ref: TEST_KEY_REF,
 			label: 'Migration Key',
 			enabled: true,
 			createdAt: 1700000000000,
@@ -419,6 +458,7 @@ describe('ConfigManager.load() migration: open-notes flags', () => {
 	it('preserves allowActiveNote=true and allowOtherNotes=true on API keys when already set', async () => {
 		const storedKey: ApiKeyConfig = {
 			id: 'kado_flags-preserve',
+			ref: TEST_KEY_REF,
 			label: 'Flags Preserve',
 			enabled: true,
 			createdAt: 1700000000000,

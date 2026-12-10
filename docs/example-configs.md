@@ -17,7 +17,7 @@ Practical examples showing how to set up Kado for common workflows. For the full
 1. **Global security**: whitelist `**` (full vault) with the permissions you are willing to grant any key
 2. **API key "Work agent"**: path `**` -- notes read + update + create, **files read off** (attachments have no tags and are not covered by tag rules)
 3. **Tag rules** on the key: *Only notes tagged* = `Work`, *Never notes tagged* = `Private`
-4. Verify in the **Permission Test** tab: a note tagged `#Work` → ALLOWED; untagged or `#Home` → DENIED at `tag-access`; `#Work` + `#Private` → DENIED (deny wins)
+4. Verify on the **Permission test** sub-page: a note tagged `#Work` → ALLOWED; untagged or `#Home` → DENIED at `tag-access`; `#Work` + `#Private` → DENIED (deny wins)
 
 New notes the agent creates must contain `#Work` (in frontmatter `tags` or inline), otherwise the create is refused.
 
@@ -32,11 +32,11 @@ New notes the agent creates must contain `#Work` (in frontmatter `tags` or inlin
 
 ## Permission matrix examples
 
-### Global Security Tab
+### Global security
 
 A typical configuration with two paths -- `allowed/**` has nearly full access, `maybe-allowed/**` is read-only across all data types:
 
-**Access Mode:** `Whitelist` -- *Only listed paths and tags are accessible. Everything else is blocked.*
+**Access Mode:** `Whitelist: only listed paths and tags` -- everything else is blocked.
 
 **Paths:**
 
@@ -65,9 +65,9 @@ Legend: `Y` = permission granted, `-` = permission not granted
 
 Search tags are read-only filters (the `[R]` badge). They restrict which tags are visible in `listTags` and searchable via `byTag` -- not which notes are accessible (that is what tag rules do). A pattern like `#status/*` matches `#status/active`, `#status/done`, etc.
 
-### API Key Tab
+### API key
 
-An API key can only select **from paths that Global Security already allows**. Permissions that are disabled globally appear greyed out and cannot be enabled on the key.
+An API key can only select **from paths that global security already allows**. Permissions that are disabled globally appear greyed out and cannot be enabled on the key.
 
 Building on the global example above, a restricted key might look like this:
 
@@ -95,4 +95,4 @@ Legend: `Y` = selected, `-` = not selected (still clickable), `#` = greyed (disa
 #project/alpha    [R]
 ```
 
-The tag picker only offers tags from Global Security. A key can take a subset of the global tag list.
+The tag picker only offers tags from global security. A key can take a subset of the global tag list.

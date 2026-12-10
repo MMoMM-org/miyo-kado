@@ -84,7 +84,7 @@ export class RenameRiskModal extends Modal {
 				}))
 			.addButton(btn => btn
 				.setButtonText(this.opts.confirmLabel ?? 'Enable anyway')
-				.setWarning()
+				.setDestructive()
 				.onClick(() => {
 					this.opts.onConfirm();
 					this.close();

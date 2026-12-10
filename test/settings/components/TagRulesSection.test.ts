@@ -78,3 +78,31 @@ describe('renderTagRulesSection', () => {
 		expect(onRedisplay).toHaveBeenCalled();
 	});
 });
+
+describe('renderTagRulesSection — live lists (spec 011)', () => {
+	it('re-reads the lists on every callback, so a replaced list receives the edit', () => {
+		const live = {current: {tagAllow: ['Work'], tagDeny: [] as string[]}};
+		const view: TagRuleLists = {
+			get tagAllow() { return live.current.tagAllow; },
+			get tagDeny() { return live.current.tagDeny; },
+		};
+		const {container} = render(view);
+		live.current = {tagAllow: ['Old'], tagDeny: []};
+		const input = container.querySelector<HTMLInputElement>('.kado-tag-input')!;
+		input.value = '#Team';
+		input.dispatchEvent(new Event('blur'));
+		expect(live.current.tagAllow).toEqual(['Team']);
+	});
+
+	it('ignores an edit or removal whose entry no longer exists', () => {
+		const rules = {tagAllow: ['A', 'B'], tagDeny: [] as string[]};
+		const {container, onSave} = render(rules);
+		rules.tagAllow.length = 1;
+		const inputs = container.querySelectorAll<HTMLInputElement>('.kado-tag-input');
+		inputs[1]!.value = '#C';
+		inputs[1]!.dispatchEvent(new Event('blur'));
+		click(container.querySelectorAll<HTMLButtonElement>('.kado-remove-btn')[1]!);
+		expect(rules.tagAllow).toEqual(['A']);
+		expect(onSave).not.toHaveBeenCalled();
+	});
+});

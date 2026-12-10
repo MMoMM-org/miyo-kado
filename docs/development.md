@@ -56,8 +56,10 @@ src/
     link-graph-index.ts # Bidirectional link index (resolvedLinks/unresolvedLinks), rebuilt on 'resolved'
     graph-adapter.ts    # Maps a CoreGraphRequest to a result via the index + traversal
   settings/          # Obsidian settings UI
-    SettingsTab.ts
-    tabs/            # General, GlobalSecurity, ApiKey tab renderers
+    SettingsTab.ts   # Declarative settings tab: assembles the definition tree, routes values to bindings
+    bindings.ts      # SettingsBindings: single read/validate/write/effect path for controls
+    definitions/     # Setting definitions: header, general groups, API key list + pages, Global security
+    pages/           # Permission test sub-page (dry-run form and result)
     components/      # Reusable UI components (PathEntry, PermissionMatrix, etc.)
   types/
     canonical.ts     # All internal types — the contract between layers
@@ -109,7 +111,7 @@ Live tests connect to a real Obsidian instance. See [Live Testing](live-testing.
 
 ### Hot-Reload Caveat
 
-Copying a new `main.js` while Obsidian is running triggers a hot-reload, but the settings tab UI and MCP server state may retain old code. Always use **disable > enable** after deploying a new build.
+Copying a new `main.js` while Obsidian is running triggers a hot-reload, but Kado's settings UI and MCP server state may retain old code. Always use **disable > enable** after deploying a new build.
 
 ## Dependencies
 

@@ -17,6 +17,7 @@ import type {KadoConfig, ApiKeyConfig} from '../../src/types/canonical';
 // already exports `PluginSettingTab.containerEl` as augmented, so we produce
 // a parallel helper by constructing a settings tab and extracting its root.
 import {PluginSettingTab, Plugin} from '../__mocks__/obsidian';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 /** Returns a detached HTMLElement with Obsidian createEl/createDiv helpers. */
 export function renderSandbox(): HTMLElement {
@@ -52,6 +53,7 @@ export function defaultConfig(): KadoConfig {
 export function makeApiKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key-id',
+		ref: TEST_KEY_REF,
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1_700_000_000_000,

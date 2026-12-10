@@ -38,6 +38,7 @@ import {createDefaultConfig} from '../../src/types/canonical';
 import {TFile, TFolder} from '../__mocks__/obsidian';
 import type {ConfigManager} from '../../src/core/config-manager';
 import type {App} from 'obsidian';
+import {TEST_KEY_REF} from '../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -151,6 +152,7 @@ function makeSecurityConfig(overrides?: Partial<SecurityConfig>): SecurityConfig
 function makeApiKey(id: string, overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id,
+		ref: TEST_KEY_REF,
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1000,
@@ -854,6 +856,7 @@ describe('computeAllowedTags()', () => {
 			},
 			apiKeys: [{
 				id: 'key-1',
+				ref: TEST_KEY_REF,
 				label: 'Test',
 				enabled: true,
 				createdAt: Date.now(),

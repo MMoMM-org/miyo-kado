@@ -103,7 +103,7 @@ changes to take effect. Obsidian may also overwrite the file when saving its
 own state.
 
 **Hot-reload vs disable/enable**: Copying a new `main.js` while Obsidian is
-running triggers a hot-reload, but this has limitations. The settings tab UI,
+running triggers a hot-reload, but this has limitations. Kado's settings UI,
 MCP server version, and other stateful components may retain old code until
 a full disable → enable cycle. Always use disable → enable after deploying
 a new build to ensure all code paths are fresh.
@@ -486,7 +486,7 @@ Open three notes across paths with different ACLs: one in `allowed/` (key has R)
 
 To test full vault access, configure a key with `**` as the only path pattern in both global security and the API key:
 
-1. Set Global Security path: `**` with read permissions
+1. Set Global security path: `**` with read permissions
 2. Set API key path: `**` with read permissions
 3. Call `listDir` with `path: "/"` — should return all non-hidden files and folders at the vault root
 4. Call `listDir` with `path: "/"` and `depth: 1` — root-level files and folders with childCounts
@@ -495,7 +495,7 @@ To test full vault access, configure a key with `**` as the only path pattern in
 
 **Scope filtering verification:**
 
-1. Set Global Security path: `allowed` only (not `**`)
+1. Set Global security path: `allowed` only (not `**`)
 2. Call `listDir` with `path: "/"` — should return only `allowed/` folder and files matching `allowed/**`, NOT files at vault root or in `nope/`
 
 ### Not Covered (Requires UI Testing)

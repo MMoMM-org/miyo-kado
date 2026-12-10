@@ -1,15 +1,17 @@
 /* Kado Settings — structural layout classes only, colors from Obsidian theme */
 
-/* Tab bar */
-.kado-settings {
-	padding: 0 16px;
-}
-
+/* Settings header row (definitions/header.ts): HeaderSection text left, hanko
+   right; the row's own name/desc and control areas are hidden so the plugin
+   name is not shown twice. */
 .kado-settings-header {
 	display: flex;
 	align-items: center;
 	gap: 16px;
-	padding: 12px 0 14px 16px;
+}
+
+.kado-settings-header > .setting-item-info,
+.kado-settings-header > .setting-item-control {
+	display: none;
 }
 
 .kado-header-text {
@@ -51,63 +53,6 @@
 	margin-left: auto;
 	width: 72px;
 	height: 72px;
-}
-
-.kado-tab-bar {
-	display: flex;
-	align-items: center;
-	border-bottom: 1px solid var(--background-modifier-border);
-	margin-bottom: 16px;
-}
-
-.kado-tab-strip {
-	display: flex;
-	overflow-x: hidden;
-	flex: 1;
-	gap: 4px;
-}
-
-.kado-tab {
-	padding: 8px 16px;
-	min-block-size: 44px;
-	cursor: pointer;
-	white-space: nowrap;
-	border: none;
-	border-bottom: 2px solid transparent;
-	background: none;
-	font-size: var(--font-small);
-	color: var(--text-muted);
-	transition: color 0.15s, border-color 0.15s;
-}
-
-.kado-tab:hover {
-	color: var(--text-normal);
-}
-
-.kado-tab.is-active {
-	border-bottom-color: var(--interactive-accent);
-	color: var(--interactive-accent);
-}
-
-.kado-tab-scroll {
-	padding: 4px 8px;
-	background: none;
-	border: none;
-	color: var(--text-muted);
-	cursor: pointer;
-	font-size: 16px;
-}
-
-.kado-tab-scroll:hover {
-	color: var(--text-normal);
-}
-
-.kado-hidden {
-	display: none;
-}
-
-.kado-tab-content {
-	padding: 4px 0;
 }
 
 /* Permission matrix */
@@ -282,7 +227,6 @@
 }
 
 /* Picker modals */
-.kado-folder-picker,
 .kado-tag-picker {
 	padding: 12px;
 }
@@ -332,57 +276,14 @@
 	text-align: center;
 }
 
-/* List mode toggle */
-.kado-listmode {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 8px 0 4px;
-}
-
-.kado-listmode-label {
-	font-size: var(--font-small);
-	cursor: pointer;
-	padding: 4px 8px;
-	border-radius: 4px;
-}
-
-.kado-listmode-label.is-active {
-	color: var(--interactive-accent);
-	font-weight: var(--font-semibold);
-}
-
-.kado-listmode-desc {
-	font-size: var(--font-smallest);
-	color: var(--text-muted);
-	padding: 0 0 8px;
-}
-
+/* Blacklist zero-rules warning (definitions/security.ts) */
 .kado-listmode-warning {
 	font-size: var(--font-smallest);
 	color: var(--text-error);
 	padding: 0 0 8px;
 }
 
-/* Area cards */
-.kado-area-card {
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
-	padding: 12px;
-	margin-bottom: 12px;
-}
-
-.kado-area-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	margin-bottom: 8px;
-}
-
-.kado-area-label-input {
-	font-weight: var(--font-semibold);
-}
-
+/* Section sub-labels (OpenNotesSection, TagRulesSection) */
 .kado-section-label {
 	font-size: var(--font-smallest);
 	font-weight: var(--font-semibold);
@@ -429,37 +330,12 @@
 	margin: 0;
 }
 
-/* Area assignment detail (key tab) */
-.kado-area-assignment-detail {
-	padding-left: 16px;
-	margin-bottom: 12px;
-}
-
-/* Effective permissions */
-.kado-effective-perms {
-	padding-left: 16px;
-	margin-bottom: 8px;
-}
-
-.kado-effective-matrix {
-	margin-top: 4px;
-}
-
 /* Confirm modal buttons */
 .kado-confirm-buttons {
 	display: flex;
 	gap: 8px;
 	justify-content: flex-end;
 	margin-top: 16px;
-}
-
-/* Inherited mode label */
-.kado-inherited-label {
-	font-size: var(--font-smallest);
-	color: var(--text-muted);
-	padding: 2px 8px;
-	border-radius: 4px;
-	background: var(--background-secondary);
 }
 
 /* ── Status bar indicator ───────────────────────────────────── */

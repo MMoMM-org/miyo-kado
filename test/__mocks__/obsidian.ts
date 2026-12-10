@@ -4,7 +4,7 @@
  */
 
 import {vi} from 'vitest';
-import type {App as ObsidianApp, PluginManifest} from 'obsidian';
+import type {App as ObsidianApp, PluginManifest, SettingDefinitionItem} from 'obsidian';
 
 // --- Core types ---
 
@@ -99,11 +99,14 @@ export class Plugin extends Component {
 	}
 
 	loadData = vi.fn(async () => ({}));
-	saveData = vi.fn(async () => {});
+	saveData = vi.fn(async (_data?: unknown) => {});
 	addRibbonIcon = vi.fn(() => document.createElement('div'));
 	addStatusBarItem = vi.fn(() => makeObsidianEl());
 	addCommand = vi.fn();
-	addSettingTab = vi.fn();
+	/** Spy that, like Obsidian, populates the tab's settingItems on registration. */
+	addSettingTab = vi.fn((tab: {update(): void}): void => {
+		tab.update();
+	});
 	registerDomEvent = vi.fn((el: HTMLElement, type: string, cb: (ev: Event) => void) => {
 		el.addEventListener(type, cb);
 	});
@@ -171,11 +174,17 @@ export abstract class FuzzySuggestModal<T> {
  * and selectSuggestion(). Stores app + the bound input element.
  */
 export abstract class AbstractInputSuggest<T> {
+	/** Every suggester constructed since the last `_reset()`, so tests can assert they were closed. */
+	static _instances: AbstractInputSuggest<unknown>[] = [];
+	static _reset(): void {
+		AbstractInputSuggest._instances.length = 0;
+	}
 	app: App;
 	protected textInputEl: HTMLInputElement;
 	constructor(app: App, textInputEl: HTMLInputElement) {
 		this.app = app;
 		this.textInputEl = textInputEl;
+		AbstractInputSuggest._instances.push(this as AbstractInputSuggest<unknown>);
 	}
 	close = vi.fn();
 	setValue = vi.fn();
@@ -194,26 +203,45 @@ export class Notice {
 	}
 }
 
+/** Replaces an element's content with text or a fragment, like Obsidian's setName/setDesc. */
+function replaceContent(el: HTMLElement, value: string | DocumentFragment): void {
+	el.textContent = '';
+	if (typeof value === 'string') el.textContent = value;
+	else el.appendChild(value);
+}
+
+/**
+ * Mirrors Obsidian's row structure: settingEl > infoEl (nameEl, descEl) +
+ * controlEl. Controls land in controlEl; declarative `render` rows write into
+ * these elements directly. setName/setDesc replace content (no stacking).
+ */
 export class Setting {
-	settingEl = document.createElement('div');
-	nameEl = document.createElement('div');
+	settingEl = augmentEl(document.createElement('div'));
+	infoEl = augmentEl(document.createElement('div'));
+	nameEl = augmentEl(document.createElement('div'));
 	descEl = augmentEl(document.createElement('div'));
+	controlEl = augmentEl(document.createElement('div'));
 	private _containerEl: HTMLElement;
 
 	constructor(containerEl: HTMLElement) {
 		this._containerEl = containerEl;
-		this.settingEl.appendChild(this.nameEl);
-		this.settingEl.appendChild(this.descEl);
+		this.settingEl.classList.add('setting-item');
+		this.infoEl.classList.add('setting-item-info');
+		this.nameEl.classList.add('setting-item-name');
+		this.descEl.classList.add('setting-item-description');
+		this.controlEl.classList.add('setting-item-control');
+		this.infoEl.append(this.nameEl, this.descEl);
+		this.settingEl.append(this.infoEl, this.controlEl);
 		this._containerEl.appendChild(this.settingEl);
 	}
 
-	setName = vi.fn((name: string) => {
-		this.nameEl.textContent = name;
-		this.settingEl.setAttribute('data-setting-name', name);
+	setName = vi.fn((name: string | DocumentFragment) => {
+		replaceContent(this.nameEl, name);
+		this.settingEl.setAttribute('data-setting-name', this.nameEl.textContent ?? '');
 		return this;
 	});
-	setDesc = vi.fn((desc: string) => {
-		this.descEl.textContent = desc;
+	setDesc = vi.fn((desc: string | DocumentFragment) => {
+		replaceContent(this.descEl, desc);
 		return this;
 	});
 	setHeading = vi.fn(() => {
@@ -222,25 +250,25 @@ export class Setting {
 	});
 	addText = vi.fn((cb: (text: TextComponent) => void) => {
 		const text = new TextComponent();
-		this.settingEl.appendChild(text.inputEl);
+		this.controlEl.appendChild(text.inputEl);
 		cb(text);
 		return this;
 	});
 	addToggle = vi.fn((cb: (toggle: ToggleComponent) => void) => {
 		const toggle = new ToggleComponent();
-		this.settingEl.appendChild(toggle.toggleEl);
+		this.controlEl.appendChild(toggle.toggleEl);
 		cb(toggle);
 		return this;
 	});
 	addDropdown = vi.fn((cb: (dropdown: DropdownComponent) => void) => {
 		const dropdown = new DropdownComponent();
-		this.settingEl.appendChild(dropdown.selectEl);
+		this.controlEl.appendChild(dropdown.selectEl);
 		cb(dropdown);
 		return this;
 	});
 	addButton = vi.fn((cb: (button: ButtonComponent) => void) => {
 		const button = new ButtonComponent();
-		this.settingEl.appendChild(button.buttonEl);
+		this.controlEl.appendChild(button.buttonEl);
 		cb(button);
 		return this;
 	});
@@ -311,17 +339,96 @@ function makeObsidianEl(tag = 'div'): HTMLElement {
 	return augmentEl(document.createElement(tag));
 }
 
-export class PluginSettingTab {
+/**
+ * Declarative settings surface (Obsidian 1.13+, spec 011 ADR-6). Tests assert
+ * on getSettingDefinitions() data, since the mock cannot render the real UI.
+ * `update` and `refreshDomState` are prototype methods so subclass overrides
+ * run; tests observe them with vi.spyOn(tab, 'update').
+ */
+export class SettingTab {
+	icon = '';
 	app: App;
-	plugin: Plugin;
 	containerEl = makeObsidianEl('div');
-	constructor(app: App, plugin: Plugin) {
+	settingItems: SettingDefinitionItem[] = [];
+
+	constructor(app: App) {
 		this.app = app;
+	}
+
+	update(): void {
+		this.settingItems = this.getSettingDefinitions();
+	}
+	refreshDomState(): void {}
+
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [];
+	}
+	/** The real default reads vault config; the mock App has none. */
+	getControlValue(_key: string): unknown {
+		return undefined;
+	}
+	setControlValue(_key: string, _value: unknown): void | Promise<void> {}
+	/** Called when the tab closes; Kado's tab has nothing to tear down. */
+	hide(): void {}
+}
+
+/** Reads and persists the plugin's conventional `settings` object, like Obsidian. */
+export class PluginSettingTab extends SettingTab {
+	plugin: Plugin;
+	constructor(app: App, plugin: Plugin) {
+		super(app);
 		this.plugin = plugin;
 	}
-	display() {}
-	hide() {}
+	getControlValue(key: string): unknown {
+		return (this.plugin as PluginWithSettings).settings?.[key];
+	}
+	setControlValue(key: string, value: unknown): Promise<void> {
+		const holder = this.plugin as PluginWithSettings;
+		holder.settings ??= {};
+		holder.settings[key] = value;
+		return this.plugin.saveData(holder.settings);
+	}
 }
+
+type PluginWithSettings = Plugin & {settings?: Record<string, unknown>};
+
+/** Sub-page base class; subclasses render into containerEl from display(). */
+export abstract class SettingPage {
+	rootEl = makeObsidianEl('div');
+	titlebarEl = makeObsidianEl('div');
+	containerEl = makeObsidianEl('div');
+	title = '';
+	constructor() {
+		this.rootEl.append(this.titlebarEl, this.containerEl);
+	}
+	abstract display(): void;
+	hide(): void {}
+}
+
+/** Group passed to declarative `render` callbacks; rows go into listEl. */
+export class SettingGroup {
+	groupEl = makeObsidianEl('div');
+	headingEl = makeObsidianEl('div');
+	listEl = makeObsidianEl('div');
+	constructor(containerEl: HTMLElement) {
+		this.groupEl.append(this.headingEl, this.listEl);
+		containerEl.appendChild(this.groupEl);
+	}
+	setHeading = vi.fn((text: string | DocumentFragment) => {
+		replaceContent(this.headingEl, text);
+		return this;
+	});
+	addClass = vi.fn((...classes: string[]) => {
+		this.groupEl.classList.add(...classes);
+		return this;
+	});
+	addSetting = vi.fn((cb: (setting: Setting) => void) => {
+		cb(new Setting(this.listEl));
+		return this;
+	});
+}
+
+export const addIcon = vi.fn((_iconId: string, _svgContent: string): void => {});
 
 // --- UI Primitives ---
 
@@ -385,13 +492,15 @@ class ToggleComponent {
 /**
  * ButtonComponent — exposes `buttonEl` so tests can dispatch real clicks.
  */
-class ButtonComponent {
+export class ButtonComponent {
 	buttonEl: HTMLButtonElement;
 	_onClick?: () => void;
 
-	constructor() {
+	/** Like Obsidian, appends the button to `containerEl` when one is given. */
+	constructor(containerEl?: HTMLElement) {
 		this.buttonEl = document.createElement('button');
 		this.buttonEl.addEventListener('click', () => this._onClick?.());
+		containerEl?.appendChild(this.buttonEl);
 	}
 
 	setButtonText = vi.fn((text: string) => {
@@ -404,6 +513,11 @@ class ButtonComponent {
 	});
 	setWarning = vi.fn(() => {
 		this.buttonEl.classList.add('mod-warning');
+		return this;
+	});
+	/** Obsidian 1.13+ replacement for setWarning; class name assumed from Obsidian's mod-* convention. */
+	setDestructive = vi.fn(() => {
+		this.buttonEl.classList.add('mod-destructive');
 		return this;
 	});
 	setIcon = vi.fn(() => this);

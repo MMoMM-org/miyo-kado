@@ -8,6 +8,7 @@
 import {describe, it, expect} from 'vitest';
 import {gateOpenNoteScope} from '../../../src/core/gates/open-notes-gate';
 import type {SecurityConfig, ApiKeyConfig} from '../../../src/types/canonical';
+import {TEST_KEY_REF} from '../../helpers/key-ref';
 
 // ---------------------------------------------------------------------------
 // Factories
@@ -29,6 +30,7 @@ function makeGlobal(overrides?: Partial<SecurityConfig>): SecurityConfig {
 function makeKey(overrides?: Partial<ApiKeyConfig>): ApiKeyConfig {
 	return {
 		id: 'kado_test-key',
+		ref: TEST_KEY_REF,
 		label: 'Test Key',
 		enabled: true,
 		createdAt: 1700000000000,

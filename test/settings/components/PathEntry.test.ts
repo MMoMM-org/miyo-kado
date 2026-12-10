@@ -12,6 +12,19 @@ import type {DataTypePermissions} from '../../../src/types/canonical';
 import {renderSandbox, typeInto, click} from '../helpers';
 import {App} from '../../__mocks__/obsidian';
 
+// Capture folder pickers so the restriction can be asserted without a real modal.
+const {pickers} = vi.hoisted(() => ({pickers: [] as Array<{restrictToPrefixes: string[] | undefined}>}));
+vi.mock('../../../src/settings/components/VaultFolderModal', () => ({
+	VaultFolderModal: class {
+		restrictToPrefixes: string[] | undefined;
+		constructor(_app: unknown, _onSelect: unknown, restrictToPrefixes?: string[]) {
+			this.restrictToPrefixes = restrictToPrefixes;
+			pickers.push(this);
+		}
+		open(): void { /* captured only */ }
+	},
+}));
+
 function emptyPerms(): DataTypePermissions {
 	return {
 		note: {create: false, read: false, update: false, delete: false},
@@ -153,5 +166,40 @@ describe('renderPathEntry — remove button', () => {
 		click(removeBtn);
 
 		expect(onRemove).toHaveBeenCalledOnce();
+	});
+});
+
+describe('renderPathEntry — scope options (spec 011 per-key pages)', () => {
+	function openedPicker(options: Partial<Parameters<typeof renderPathEntry>[2]> = {}): {restrictToPrefixes?: string[]} | undefined {
+		pickers.length = 0;
+		const container = renderSandbox();
+		renderPathEntry(container, makeRule(), {
+			app: new App() as unknown as Parameters<typeof renderPathEntry>[2]['app'],
+			onChange: vi.fn(),
+			onRemove: vi.fn(),
+			...options,
+		});
+		click(container.querySelector('.kado-browse-btn')!);
+		expect(pickers).toHaveLength(1);
+		return pickers[0];
+	}
+
+	it('leaves the folder picker unrestricted by default', () => {
+		expect(openedPicker()?.restrictToPrefixes).toBeUndefined();
+	});
+
+	it('restricts the folder picker to the given prefixes', () => {
+		expect(openedPicker({restrictToPrefixes: ['Notes', '']})?.restrictToPrefixes).toEqual(['Notes', '']);
+	});
+
+	it('passes the list mode to the permission matrix', () => {
+		const container = renderSandbox();
+		renderPathEntry(container, makeRule(), {
+			app: new App() as unknown as Parameters<typeof renderPathEntry>[2]['app'],
+			listMode: 'blacklist',
+			onChange: vi.fn(),
+			onRemove: vi.fn(),
+		});
+		expect(container.querySelectorAll('.kado-dot.is-blocked')).toHaveLength(16);
 	});
 });

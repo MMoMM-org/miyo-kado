@@ -1,5 +1,7 @@
 # Installation
 
+**Requirement:** Obsidian 1.14 or newer (the plugin's `minAppVersion`).
+
 ## From Obsidian Community Plugins
 
 1. Open **Settings > Community Plugins > Browse**

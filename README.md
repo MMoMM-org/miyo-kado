@@ -40,8 +40,9 @@ If you've ever wanted to say "this assistant can read my project notes but not m
 - **Optimistic concurrency** -- timestamp-based conflict detection on writes; every `CONFLICT` names its cause in a `reason` field (stale timestamp, missing `expectedModified`, unsaved editor, moved heading, path taken) with a matching hint, so clients can recover without parsing the message ([conflict reasons](docs/api-reference.md#conflict-reasons))
 - **Rate limiting** -- configurable per-IP throttle (default 20 requests per 5 s; tunable live, `0` disables)
 - **Audit logging** -- NDJSON log with rotation (metadata only, no content)
-- **Permission Test panel** -- a settings tab that dry-runs any key + operation + path against the real permission chain (in memory, no vault access) and shows ALLOWED/DENIED, the deciding gate, and why -- so you can verify a scope before an assistant connects
+- **Permission test** -- a settings sub-page that dry-runs any key + operation + path against the real permission chain (in memory, no vault access) and shows ALLOWED/DENIED, the deciding gate, and why -- so you can verify a scope before an assistant connects
 - **Backup & restore** -- export the whole config to a JSON file and import it back with per-section selection (general settings / global security / individual keys); for migrating between vaults or machines and recovering from mistakes
+- **Searchable settings** -- Kado's settings use Obsidian's native settings layout: sections on one page, a sub-page per API key, and the sub-pages Global security and Permission test. Every setting can be found through Obsidian's settings search
 - **Status bar indicator** -- the 門 gate glyph shows server state at a glance (listening / off / bind error) and throbs on each tool call, colour-coded for reads vs. writes, with the acting key's name in the tooltip; a rejected call lingers red for a few seconds then self-clears. Click it to open Kado's settings
 
 ## Architecture & the MiYo ecosystem
@@ -87,11 +88,13 @@ Shipped: **Tag rules** (allow-only and deny by tag, [#81](https://github.com/MMo
 
 ## Quick Start
 
+Requires **Obsidian 1.14 or newer**.
+
 1. [Install the plugin](docs/installation.md)
 2. Open **Settings > MiYo Kado**
-3. Add paths to the global security whitelist (e.g. `notes/`, `projects/`, or `**` for full vault)
-4. Create an API key and assign it paths and per-data-type permissions
-5. Enable the server
+3. Open the **Global security** sub-page and add paths to the whitelist (e.g. `notes/`, `projects/`, or `**` for full vault)
+4. Click **Create API key** in the **API keys** section, open the new key and assign it paths and per-data-type permissions
+5. Switch on **Enable** at the top of the settings to start the server
 6. [Connect your AI client](docs/client-setup.md)
 
 ```json
@@ -110,31 +113,33 @@ Shipped: **Tag rules** (allow-only and deny by tag, [#81](https://github.com/MMo
 
 ## Screenshots
 
-**General tab** -- server status, port, audit logging, and backup & restore.
+> **TODO (#137):** the settings screenshots below show the old tab layout. Kado's settings are now one page -- Server, Rename, the Global security sub-page, API keys (one sub-page per key), the Permission test sub-page, Audit logging, Developer, Backup & restore; see the [Configuration Guide](docs/configuration.md).
+
+**General settings** -- server status, port, audit logging, and backup & restore.
 
 <p align="center">
-  <img src="assets/settings-general.png" alt="MiYo Kado General settings tab" width="720" />
+  <img src="assets/settings-general.png" alt="MiYo Kado general settings" width="720" />
 </p>
 
-**Global Security tab** -- whitelist of paths that any key may reference, vault-wide tag rules, and search tags. Permissions are set per data type (Notes, Frontmatter, Dataview, Files) for each path.
+**Global security** sub-page -- whitelist of paths that any key may reference, vault-wide tag rules, and search tags. Permissions are set per data type (Notes, Frontmatter, Dataview, Files) for each path.
 
 <!-- SCREENSHOT-TODO(#137): retake settings-global-security.png — show the "Tag rules" section (Only/Never notes tagged) and "Search tags" -->
 <p align="center">
-  <img src="assets/settings-global-security.png" alt="MiYo Kado Global Security settings tab with whitelisted paths, tag rules and search tags" width="720" />
+  <img src="assets/settings-global-security.png" alt="MiYo Kado Global security sub-page with whitelisted paths, tag rules and search tags" width="720" />
 </p>
 
-**Permission Test tab** -- dry-run any key + operation + path (+ the note's tags) against the real permission chain and tag rules (in memory) and see ALLOWED/DENIED with the deciding gate.
+**Permission test** sub-page -- dry-run any key + operation + path (+ the note's tags) against the real permission chain and tag rules (in memory) and see ALLOWED/DENIED with the deciding gate.
 
 <!-- SCREENSHOT-TODO(#137): retake settings-permission-test-allowed.png — show the "Note tags" field and the "Note tags used for tag rules" line -->
 <p align="center">
-  <img src="assets/settings-permission-test-allowed.png" alt="MiYo Kado Permission Test settings tab showing an ALLOWED result" width="720" />
+  <img src="assets/settings-permission-test-allowed.png" alt="MiYo Kado Permission test sub-page showing an ALLOWED result" width="720" />
 </p>
 
-**API Key tab** -- per-key access. Each key has its own access mode, paths, permission matrix, tag rules and search tags, all constrained by the global security scope.
+**API key** sub-page -- per-key access. Each key can be switched off and on (**Enabled**) and has its own access mode, paths, permission matrix, tag rules and search tags, all constrained by the global security scope.
 
 <!-- SCREENSHOT-TODO(#137): retake settings-api-key.png — show the key's "Tag rules" section and "Search tags" -->
 <p align="center">
-  <img src="assets/settings-api-key.png" alt="MiYo Kado API Key settings tab showing key management, permissions, paths, tag rules and search tags" width="720" />
+  <img src="assets/settings-api-key.png" alt="MiYo Kado API key sub-page showing key management, permissions, paths, tag rules and search tags" width="720" />
 </p>
 
 **Backup & restore** -- export the whole config to a JSON file, or import one and choose per-section (general / global security / each key) what to restore.
@@ -197,4 +202,4 @@ For security issues, please **do not** open a public issue -- email marcus@mmomm
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Third-party material (the 門 settings icon outline from Noto Sans JP) is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
