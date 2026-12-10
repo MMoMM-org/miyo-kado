@@ -1,6 +1,5 @@
 /**
- * Global security page definition (spec 011, PRD F2.4/F3; replaces
- * tabs/GlobalSecurityTab.ts at the Phase 3 cut-over): Access mode, the
+ * Global security page definition (spec 011, PRD F2.4/F3): Access mode, the
  * blacklist zero-rules warning, Open notes, Paths, Tag rules and Search tags,
  * in that order.
  *
@@ -55,7 +54,7 @@ function security(ctx: DefinitionContext): SecurityConfig {
 	return ctx.host.getConfig().security;
 }
 
-/** Parity with the old tab: blacklist mode with no paths and no search tags. */
+/** An open blacklist: blacklist mode with no paths and no search tags. */
 function isOpenBlacklist(scope: SecurityConfig): boolean {
 	return scope.listMode === 'blacklist' && scope.paths.length === 0 && scope.tags.length === 0;
 }

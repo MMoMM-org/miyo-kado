@@ -1,7 +1,6 @@
 /**
- * General settings definitions (spec 011, PRD F2/F3/F5; replaces
- * tabs/GeneralTab.ts at the Phase 3 cut-over): the headingless Status/Enable
- * rows, then the groups Server, API keys, Rename, Audit logging, Developer
+ * General settings definitions (spec 011, PRD F2/F3/F5): the headingless
+ * Status/Enable rows, then the groups Server, API keys, Rename, Audit logging, Developer
  * and Backup & restore (composed from backup.ts).
  *
  * Plain rows are native controls keyed by BindingKey, so the tab's

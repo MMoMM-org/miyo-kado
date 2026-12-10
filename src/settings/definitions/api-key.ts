@@ -1,7 +1,6 @@
 /**
  * API key list and per-key pages (spec 011, PRD F2.4/F4; SDD ADR-2, ADR-3,
- * ADR-5; replaces tabs/ApiKeyTab.ts and the General tab's "Create API key" at
- * the Phase 3 cut-over).
+ * ADR-5).
  *
  * The API keys `list` fills general.ts's slot: "Create API key" plus one
  * `page` per key. A page is identified by the key's `ref`, never its secret,
