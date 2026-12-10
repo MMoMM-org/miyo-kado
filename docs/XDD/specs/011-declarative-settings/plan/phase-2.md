@@ -49,7 +49,7 @@ Builds every part of the new definition tree, one area per task, each fully test
   4. Validate: scoped tests, full validation command
   5. Success: General content parity + defects 4 and 5 fixed `[ref: SDD/Acceptance Criteria; F2, F3, F5]`
 
-- [ ] **T2.2 Global security page** `[activity: frontend-ui]`
+- [x] **T2.2 Global security page** `[activity: frontend-ui]`
 
   1. Prime: `src/settings/tabs/GlobalSecurityTab.ts`, `components/OpenNotesSection.ts`, `PathEntry.ts`, `TagEntry.ts`, `TagRulesSection.ts`, `PermissionMatrix.ts`; their existing tests `[ref: SDD/Architecture Decisions; ADR-3]`
   2. Test (RED), on `definitions/security.ts`:
