@@ -7,7 +7,8 @@
  * the key's stable non-secret identity). `set` validates the value, writes it,
  * persists through `host.saveSettings()` (which also applies audit and debug
  * changes live) and then runs the key's side effect. A rejected value throws a
- * user-facing message and leaves the config untouched and unsaved.
+ * user-facing message and leaves the config untouched and unsaved; a failed
+ * save rolls the in-memory write back (see `set`).
  *
  * Bindings never re-render anything: structural refresh is the settings tab's
  * decision, so typing into a text or number field keeps focus.
@@ -33,12 +34,12 @@ type GlobalBindingKey =
 	| 'audit.enabled' | 'audit.logDirectory' | 'audit.logFileName' | 'audit.maxSizeMb' | 'audit.maxRetainedLogs'
 	| 'debugLogging' | 'security.listMode' | 'security.allowActiveNote' | 'security.allowOtherNotes';
 
-type KeyField = 'label' | 'enabled' | 'listMode' | 'allowActiveNote' | 'allowOtherNotes';
+export type KeyField = 'label' | 'enabled' | 'listMode' | 'allowActiveNote' | 'allowOtherNotes';
 
 /** Every control key the settings tab may bind to. */
 export type BindingKey = GlobalBindingKey | `key:${string}.${KeyField}`;
 
-interface Binding<T> {
+interface Binding<T extends object> {
 	read(target: T): unknown;
 	/** Validates `value` (throws before any mutation), then writes it. */
 	write(target: T, value: unknown, host: SettingsHost): void;
@@ -48,6 +49,11 @@ interface Binding<T> {
 const MIB = 1024 * 1024;
 const BIND_ADDRESSES = ['0.0.0.0', '127.0.0.1'];
 const KEY_PATTERN = /^key:([^.]+)\.([A-Za-z]+)$/;
+/** Text-control numbers: plain decimals only — no hex, exponent, sign or blank. */
+const DECIMAL_PATTERN = /^\d+(\.\d+)?$/;
+const INTEGER_PATTERN = /^\d+$/;
+const ACTIVE_NOTE_LABEL = 'Active note';
+const OTHER_NOTES_LABEL = 'Other open notes';
 
 export class SettingsBindings {
 	constructor(private readonly host: SettingsHost) {}
@@ -57,12 +63,26 @@ export class SettingsBindings {
 		return this.resolve(key)?.read();
 	}
 
-	/** Validate → write → save → effect. Throws a user-facing message on rejection. */
+	/**
+	 * Validate → write → save → effect. Throws a user-facing message on rejection.
+	 *
+	 * Failure policy: validation throws before any mutation. If `saveSettings`
+	 * rejects, the binding's target (config or API key) is restored in place to
+	 * its pre-write state — object identities the host holds stay the same — no
+	 * effect runs, and the save error is rethrown. An effect that throws
+	 * propagates after the save; the saved value stays.
+	 */
 	async set(key: BindingKey, value: unknown): Promise<void> {
 		const resolved = this.resolve(key);
 		if (!resolved) throw new Error(`Unknown setting: ${key}`);
+		const rollback = resolved.restorePoint();
 		resolved.write(value);
-		await this.host.saveSettings();
+		try {
+			await this.host.saveSettings();
+		} catch (error) {
+			rollback();
+			throw error;
+		}
 		await resolved.effect();
 	}
 
@@ -77,10 +97,14 @@ export class SettingsBindings {
 		return apiKey ? this.bind(KEY_BINDINGS[field as KeyField], apiKey) : undefined;
 	}
 
-	private bind<T>(binding: Binding<T>, target: T): ResolvedBinding {
+	private bind<T extends object>(binding: Binding<T>, target: T): ResolvedBinding {
 		const host = this.host;
 		return {
 			read: () => binding.read(target),
+			restorePoint: () => {
+				const saved = structuredClone(target);
+				return () => restoreInPlace(target, saved);
+			},
 			write: value => binding.write(target, value, host),
 			effect: async () => { await binding.effect?.(host); },
 		};
@@ -89,6 +113,8 @@ export class SettingsBindings {
 
 interface ResolvedBinding {
 	read(): unknown;
+	/** Snapshots the target; the returned function restores it in place. */
+	restorePoint(): () => void;
 	write(value: unknown): void;
 	effect(): Promise<void>;
 }
@@ -97,23 +123,41 @@ function hasOwn(table: object, key: string): boolean {
 	return Object.prototype.hasOwnProperty.call(table, key);
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}
+
+/** Copies `saved` back into `target`, recursing into nested objects so their identity survives. */
+function restoreInPlace(target: object, saved: object): void {
+	const live = target as Record<string, unknown>;
+	const snapshot = saved as Record<string, unknown>;
+	for (const key of Object.keys(live)) {
+		if (!hasOwn(snapshot, key)) delete live[key];
+	}
+	for (const [key, value] of Object.entries(snapshot)) {
+		const current = live[key];
+		if (isObject(current) && isObject(value)) restoreInPlace(current, value);
+		else live[key] = value;
+	}
+}
+
 // ── Value parsing (throws, never mutates) ──
 
-/** Number from a number control or a non-blank text control; NaN otherwise. */
-function toNumber(value: unknown): number {
+/** Number from a number control, or from a text control matching `pattern`; NaN otherwise. */
+function toNumber(value: unknown, pattern: RegExp): number {
 	if (typeof value === 'number') return value;
-	if (typeof value === 'string' && value.trim() !== '') return Number(value);
+	if (typeof value === 'string' && pattern.test(value.trim())) return Number(value.trim());
 	return Number.NaN;
 }
 
 function wholeNumber(value: unknown, min: number, max: number, message: string): number {
-	const n = toNumber(value);
+	const n = toNumber(value, INTEGER_PATTERN);
 	if (!Number.isInteger(n) || n < min || n > max) throw new Error(message);
 	return n;
 }
 
 function positiveNumber(value: unknown, message: string): number {
-	const n = toNumber(value);
+	const n = toNumber(value, DECIMAL_PATTERN);
 	if (!Number.isFinite(n) || n <= 0) throw new Error(message);
 	return n;
 }
@@ -152,11 +196,15 @@ function assertStopped(host: SettingsHost, name: string): void {
 
 // ── Binding tables ──
 
+/** The status bar is synced even when start/stop throws; the error still propagates. */
 async function applyServerEnabled(host: SettingsHost): Promise<void> {
 	const server = host.getConfig().server;
-	if (server.enabled) await host.startServer(server);
-	else await host.stopServer();
-	host.syncServerStatusBar();
+	try {
+		if (server.enabled) await host.startServer(server);
+		else await host.stopServer();
+	} finally {
+		host.syncServerStatusBar();
+	}
 }
 
 const GLOBAL_BINDINGS: Record<GlobalBindingKey, Binding<KadoConfig>> = {
@@ -179,6 +227,9 @@ const GLOBAL_BINDINGS: Record<GlobalBindingKey, Binding<KadoConfig>> = {
 		write: (c, v, host) => {
 			const address = oneOf(v, BIND_ADDRESSES, 'Bind address');
 			assertStopped(host, 'Bind address');
+			if (address === '0.0.0.0' && c.server.connectionType === 'local') {
+				throw new Error('Bind address 0.0.0.0 needs a public connection: switch the connection type to public first');
+			}
 			c.server.host = address;
 		},
 	},
@@ -214,8 +265,10 @@ const GLOBAL_BINDINGS: Record<GlobalBindingKey, Binding<KadoConfig>> = {
 	renameTimeoutSeconds: {
 		read: c => Math.round(c.renameTimeoutMs / 1000),
 		write: (c, v) => {
-			const secs = positiveNumber(v, 'Rename timeout must be a number of seconds greater than 0');
-			c.renameTimeoutMs = Math.round(secs * 1000);
+			const message = 'Rename timeout must be a number of seconds greater than 0';
+			const ms = Math.round(positiveNumber(v, message) * 1000);
+			if (ms < 1) throw new Error(message);
+			c.renameTimeoutMs = ms;
 		},
 	},
 	'audit.enabled': {
@@ -252,11 +305,11 @@ const GLOBAL_BINDINGS: Record<GlobalBindingKey, Binding<KadoConfig>> = {
 	},
 	'security.allowActiveNote': {
 		read: c => c.security.allowActiveNote,
-		write: (c, v) => { c.security.allowActiveNote = bool(v, 'Active note'); },
+		write: (c, v) => { c.security.allowActiveNote = bool(v, ACTIVE_NOTE_LABEL); },
 	},
 	'security.allowOtherNotes': {
 		read: c => c.security.allowOtherNotes,
-		write: (c, v) => { c.security.allowOtherNotes = bool(v, 'Other open notes'); },
+		write: (c, v) => { c.security.allowOtherNotes = bool(v, OTHER_NOTES_LABEL); },
 	},
 };
 
@@ -276,10 +329,10 @@ const KEY_BINDINGS: Record<KeyField, Binding<ApiKeyConfig>> = {
 	},
 	allowActiveNote: {
 		read: k => k.allowActiveNote,
-		write: (k, v) => { k.allowActiveNote = bool(v, 'Active note'); },
+		write: (k, v) => { k.allowActiveNote = bool(v, ACTIVE_NOTE_LABEL); },
 	},
 	allowOtherNotes: {
 		read: k => k.allowOtherNotes,
-		write: (k, v) => { k.allowOtherNotes = bool(v, 'Other open notes'); },
+		write: (k, v) => { k.allowOtherNotes = bool(v, OTHER_NOTES_LABEL); },
 	},
 };

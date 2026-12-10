@@ -8,13 +8,13 @@
  */
 
 import {describe, it, expect, beforeEach} from 'vitest';
-import {SettingsBindings, type BindingKey, type SettingsHost} from '../../src/settings/bindings';
+import {SettingsBindings, type BindingKey, type KeyField, type SettingsHost} from '../../src/settings/bindings';
 import type {KadoConfig, ServerConfig} from '../../src/types/canonical';
 import {defaultConfig, makeApiKey} from './helpers';
 import {TEST_KEY_REF} from '../helpers/key-ref';
 
 const MIB = 1024 * 1024;
-const KEY = (field: string): BindingKey => `key:${TEST_KEY_REF}.${field}` as BindingKey;
+const KEY = (field: KeyField): BindingKey => `key:${TEST_KEY_REF}.${field}`;
 
 interface FakeHost extends SettingsHost {
 	config: KadoConfig;
@@ -93,7 +93,7 @@ describe('SettingsBindings.get — reads the right field', () => {
 		expect(bindings.get('security.listMode')).toBe(false);
 	});
 
-	it.each<[string, unknown]>([
+	it.each<[KeyField, unknown]>([
 		['label', 'Test Key'],
 		['enabled', true],
 		['listMode', true],
@@ -179,7 +179,20 @@ describe('SettingsBindings.set — validation rejects and leaves config unchange
 		['server.rateLimitMaxRequests', ''],
 		['server.rateLimitWindowSeconds', 0],
 		['server.rateLimitWindowSeconds', 2.5],
+		['server.port', '0x10'],
+		['server.port', '1e3'],
+		['server.port', '  '],
+		['server.port', '80.0'],
+		['server.port', '-1'],
+		['server.rateLimitMaxRequests', '1e1'],
+		['renameTimeoutSeconds', '0x10'],
+		['renameTimeoutSeconds', '1e3'],
+		['renameTimeoutSeconds', ' '],
+		['audit.maxSizeMb', '0x10'],
+		['audit.maxSizeMb', '2e0'],
 		['renameTimeoutSeconds', 0],
+		['renameTimeoutSeconds', 0.0004],
+		['renameTimeoutSeconds', '0.0004'],
 		['renameTimeoutSeconds', -3],
 		['renameTimeoutSeconds', Number.POSITIVE_INFINITY],
 		['audit.maxSizeMb', 0],
@@ -287,10 +300,19 @@ describe('SettingsBindings.set — effects', () => {
 		expect(host.calls).toEqual(['saveSettings', 'syncServerStatusBar']);
 	});
 
+	// Every text/number control is in this table: a write must only save — no
+	// server restart, no status-bar sync, nothing else the host could re-render.
 	it.each<[BindingKey, unknown]>([
+		['server.port', '8081'],
+		['server.rateLimitMaxRequests', '30'],
+		['server.rateLimitWindowSeconds', '6'],
+		['renameTimeoutSeconds', '90'],
+		['audit.logDirectory', 'Meta'],
+		['audit.logFileName', 'x.log'],
+		['audit.maxSizeMb', '3'],
+		['audit.maxRetainedLogs', '2'],
+		[KEY('label'), 'Claude'],
 		['audit.enabled', false],
-		['audit.logDirectory', 'Meta/logs'],
-		['audit.logFileName', 'kado.log'],
 		['audit.maxSizeMb', 2],
 		['audit.maxRetainedLogs', 4],
 		['debugLogging', true],
@@ -302,31 +324,112 @@ describe('SettingsBindings.set — effects', () => {
 		['renameWhenLinkUpdateOff', true],
 		['renameTimeoutSeconds', 30],
 		[KEY('listMode'), false],
-	])('%s applies live through saveSettings only', async (key, value) => {
+		[KEY('allowActiveNote'), true],
+		[KEY('allowOtherNotes'), true],
+	])('%s = %j → saveSettings is the only host effect', async (key, value) => {
 		await bindings.set(key, value);
 		expect(host.calls).toEqual(['saveSettings']);
 	});
 });
 
-describe('SettingsBindings.set — no structural refresh from text/number keys', () => {
-	it.each<[BindingKey, unknown]>([
-		['server.port', '8081'],
-		['server.rateLimitMaxRequests', '30'],
-		['server.rateLimitWindowSeconds', '6'],
-		['renameTimeoutSeconds', '90'],
-		['audit.logDirectory', 'Meta'],
-		['audit.logFileName', 'x.log'],
-		['audit.maxSizeMb', '3'],
-		['audit.maxRetainedLogs', '2'],
-		[KEY('label'), 'Claude'],
-	])('%s only saves', async (key, value) => {
-		const refresh = {update: 0, display: 0};
-		const spied = Object.assign(host, {
-			update: () => { refresh.update++; },
-			display: () => { refresh.display++; },
-		});
-		await new SettingsBindings(spied).set(key, value);
+describe('SettingsBindings.set — server lock and bind address rules', () => {
+	it('refuses connectionType local while the server runs and leaves the host untouched', async () => {
+		host.running = true;
+		host.config.server.connectionType = 'public';
+		host.config.server.host = '0.0.0.0';
+		const before = structuredClone(host.config);
+		await expect(bindings.set('server.connectionType', 'local')).rejects.toThrow(/running/);
+		expect(host.config).toEqual(before);
+		expect(host.calls).toEqual([]);
+	});
+
+	it('refuses bind address 0.0.0.0 while the connection type is local', async () => {
+		const before = structuredClone(host.config);
+		await expect(bindings.set('server.host', '0.0.0.0')).rejects.toThrow(/connection type to public/i);
+		expect(host.config).toEqual(before);
+		expect(host.calls).toEqual([]);
+	});
+
+	it('accepts bind address 0.0.0.0 when the connection type is public', async () => {
+		host.config.server.connectionType = 'public';
+		await bindings.set('server.host', '0.0.0.0');
+		expect(host.config.server.host).toBe('0.0.0.0');
+	});
+});
+
+describe('SettingsBindings.set — renameTimeoutSeconds rounding', () => {
+	it('rejects a value that rounds to 0 ms with the "greater than 0" message', async () => {
+		await expect(bindings.set('renameTimeoutSeconds', 0.0004)).rejects.toThrow(/greater than 0/);
+		expect(host.calls).toEqual([]);
+	});
+
+	it('accepts the smallest value that rounds to 1 ms', async () => {
+		await bindings.set('renameTimeoutSeconds', 0.001);
+		expect(host.config.renameTimeoutMs).toBe(1);
+	});
+
+	it('accepts a plain decimal string', async () => {
+		await bindings.set('renameTimeoutSeconds', ' 2.5 ');
+		expect(host.config.renameTimeoutMs).toBe(2500);
+	});
+});
+
+describe('SettingsBindings.set — failure paths', () => {
+	function rejectSave(): void {
+		host.saveSettings = async () => {
+			host.calls.push('saveSettings');
+			throw new Error('disk full');
+		};
+	}
+
+	it('saveSettings rejects → rethrows, restores the config in place, runs no effect', async () => {
+		rejectSave();
+		const config = host.config;
+		const server = host.config.server;
+		const before = structuredClone(host.config);
+		await expect(bindings.set('server.enabled', true)).rejects.toThrow('disk full');
+		expect(host.config).toEqual(before);
+		expect(host.config).toBe(config);
+		expect(host.config.server).toBe(server);
 		expect(host.calls).toEqual(['saveSettings']);
-		expect(refresh).toEqual({update: 0, display: 0});
+	});
+
+	it('saveSettings rejects → rolls back multi-field writes', async () => {
+		rejectSave();
+		host.config.server.connectionType = 'public';
+		host.config.server.host = '0.0.0.0';
+		const before = structuredClone(host.config);
+		await expect(bindings.set('server.connectionType', 'local')).rejects.toThrow('disk full');
+		expect(host.config).toEqual(before);
+	});
+
+	it('saveSettings rejects → rolls back a per-key write in place', async () => {
+		rejectSave();
+		const key = host.config.apiKeys[0]!;
+		const before = structuredClone(host.config);
+		await expect(bindings.set(KEY('enabled'), false)).rejects.toThrow('disk full');
+		expect(host.config).toEqual(before);
+		expect(host.config.apiKeys[0]).toBe(key);
+		expect(host.calls).toEqual(['saveSettings']);
+	});
+
+	it('startServer rejects → status bar still synced, error propagates', async () => {
+		host.startServer = async () => {
+			host.calls.push('startServer');
+			throw new Error('port in use');
+		};
+		await expect(bindings.set('server.enabled', true)).rejects.toThrow('port in use');
+		expect(host.calls).toEqual(['saveSettings', 'startServer', 'syncServerStatusBar']);
+	});
+
+	it('stopServer rejects → status bar still synced, error propagates', async () => {
+		host.config.server.enabled = true;
+		host.running = true;
+		host.stopServer = async () => {
+			host.calls.push('stopServer');
+			throw new Error('stop failed');
+		};
+		await expect(bindings.set('server.enabled', false)).rejects.toThrow('stop failed');
+		expect(host.calls).toEqual(['saveSettings', 'stopServer', 'syncServerStatusBar']);
 	});
 });
