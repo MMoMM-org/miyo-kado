@@ -11,6 +11,12 @@ npm run test:live          # run all live tests
 npm test                   # unit tests only — live tests are excluded
 ```
 
+When a Claude session in the Docker container needs the results, run the live tests on the host and write the output to the gitignored `live-test.log` in the repo root, which the container can read:
+
+```bash
+npm run test:live -- -t "Conflict reasons" 2>&1 | tee live-test.log
+```
+
 ## Architecture
 
 ```

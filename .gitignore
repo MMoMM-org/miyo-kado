@@ -63,3 +63,6 @@ begin-code.sh
 /claude-docker-home/
 /begin-code.sh
 /generated-images/
+
+# Live-test output captured on the host for the container session to read
+/live-test.log
