@@ -34,7 +34,7 @@ version: "1.0"
 ## Constraints
 
 CON-1 Obsidian ≥ 1.14.0 (`minAppVersion`), typings `obsidian@1.16.0` as devDependency; TypeScript strict; desktop only; esbuild bundle; vitest + jsdom with the hand-written Obsidian mock (`test/__mocks__/obsidian.ts`).
-CON-2 Obsidian developer guidelines and eslint-plugin-obsidianmd: no `display()` (rule `prefer-setting-definitions` re-enabled), no `display()` re-calls (`prefer-update-over-display`), sentence case, no heading containing "settings", "General" or the plugin name; `render` callbacks return a cleanup function or `undefined` (enforced by the 1.16 types); `getSettingDefinitions()` stays cheap (also used for search indexing).
+CON-2 Obsidian developer guidelines and eslint-plugin-obsidianmd: no `display()` (rule `prefer-setting-definitions` re-enabled at level `error`; the preset only warns and `npm run lint` does not fail on warnings), no `display()` re-calls (`prefer-update-over-display`), sentence case, no heading containing "settings", "General" or the plugin name; `render` callbacks return a cleanup function or `undefined` (enforced by the 1.16 types); `getSettingDefinitions()` stays cheap (also used for search indexing).
 CON-3 Security-relevant configuration: no change may widen access; the API key secret never appears in page ids, list rows, search text or logs; the stored config format stays backward compatible (only additive fields).
 CON-4 Clean architecture as in the repo: UI in `src/settings/`, config logic in `src/core/`; files carry a short purpose comment.
 
@@ -81,7 +81,7 @@ CON-4 Clean architecture as in the repo: UI in `src/settings/`, config logic in 
 - file: src/settings/tabs/ApiKeyTab.ts
   relevance: HIGH
   why: "Per-key page content, ConfirmModal, regenerate/delete"
-- file: src/settings/tabs/DryRunTab.ts
+- file: src/settings/tabs/DryRunTab.ts (moved in T3.2b to src/settings/pages/DryRunForm.ts + DryRunResult.ts)
   relevance: HIGH
   why: "Permission test form + DryRunState, reused by the imperative page"
 - file: src/settings/HeaderSection.ts
@@ -196,7 +196,7 @@ graph LR
     Defs --> Ctx[DefinitionContext]
     Defs --> Bind
     Defs --> Comp[components/* editors + modals]
-    PTP --> Dry[DryRunTab renderer + DryRunState]
+    PTP --> Dry[pages/DryRunForm + DryRunResult + DryRunState]
     Bind --> CM[ConfigManager]
     Bind --> Host[SettingsHost → plugin]
     Main[main.ts] --> Tab
@@ -217,6 +217,8 @@ graph LR
 | `definitions/security.ts` | Global security page items |
 | `definitions/api-key.ts` | API keys list + one page per key (id = key ref) |
 | `PermissionTestPage` | Imperative `SettingPage` hosting the DryRun form via `mountDryRunForm(containerEl, DryRunEnv, DryRunState)` |
+| `pages/DryRunForm.ts` | Permission test form: `DryRunState`, `DryRunEnv`, `createDryRunState`, `mountDryRunForm` (inputs; result rebuilt in place) |
+| `pages/DryRunResult.ts` | Permission test verdict readout: `renderDryRunResult` (verdict, deciding gate, note tags, tag scope, hints) |
 | `components/*` | Reused editors; additions: `PathEntry` options `readOnlyPath`/`restrictToPrefixes`/`listMode`; `TagRulesSection` reads a live `TagRuleLists` view (survives import replacing arrays); `openNotesWording(listMode, scope)` exported from `OpenNotesSection`; `ConfirmModal` moved here |
 | `kado-icon.ts` | 門 SVG glyph + `addIcon` registration |
 | `ConfigManager`/`config-normalize`/`config-portability` | Key `ref` generation, backfill, export/import (data, not UI); `generateKeySecret()` shared by create and regenerate |
@@ -239,8 +241,10 @@ src/settings/
 │   ├── security.ts                # NEW (replaces tabs/GlobalSecurityTab.ts)
 │   └── api-key.ts                 # NEW (replaces tabs/ApiKeyTab.ts; ConfirmModal moves to components/)
 ├── pages/
-│   └── PermissionTestPage.ts      # NEW: SettingPage wrapping mountDryRunForm
-├── tabs/DryRunTab.ts              # KEEP (+ mountDryRunForm, DryRunEnv; DryRunState), others DELETE
+│   ├── PermissionTestPage.ts      # NEW: SettingPage wrapping mountDryRunForm
+│   ├── DryRunForm.ts              # MOVED from tabs/DryRunTab.ts (+ mountDryRunForm, DryRunEnv; DryRunState; old tab options removed)
+│   └── DryRunResult.ts            # NEW: verdict readout split out of the form (T3.2)
+├── tabs/                          # DELETE (GeneralTab, GlobalSecurityTab, ApiKeyTab; DryRunTab moved to pages/)
 └── components/                    # KEEP; ConfirmModal.ts NEW (moved); setWarning → setDestructive;
                                    #   PathEntry readOnlyPath/restrictToPrefixes/listMode; TagRulesSection live view;
                                    #   OpenNotesSection exports openNotesWording
@@ -251,7 +255,9 @@ src/core/config-manager.ts         # MODIFY: generateApiKey sets ref; export gen
 src/core/config-portability.ts     # MODIFY: keep ref; regenerate on collision
 src/types/canonical.ts             # MODIFY: ApiKeyConfig.ref, createDefaultApiKeyConfig
 esbuild.config.mjs, .releaserc.json  # MODIFY: legalComments inline; THIRD_PARTY_NOTICES.md release asset (ADR-4, voluntary attribution)
-src/main.ts                        # MODIFY: register icon, update() on external change, settings field, status bar sync
+src/main.ts                        # MODIFY: register icon before addSettingTab, update() on external change, status bar sync counting enabled keys only;
+                                   #   KadoPlugin implements SettingsHost (getConfig, saveSettings, startServer, stopServer, isServerRunning,
+                                   #   syncServerStatusBar) plus alwaysUpdateLinks() and replaceConfig() (also reassigns `settings`, defect 5)
 styles.css                         # MODIFY: delete kado-tab-*, kado-hidden, unused classes; header row CSS
 test/__mocks__/obsidian.ts         # MODIFY: SettingTab/PluginSettingTab declarative surface, SettingPage, addIcon
 test/settings/**                   # REWRITE tab-level tests against the definition tree
@@ -292,6 +298,11 @@ KadoSettingsTab (extends PluginSettingTab):
   getControlValue(key: string): unknown                      # → bindings.get(key)
   setControlValue(key: string, value: unknown): Promise<void> # → bindings.set(key, value)
   dryRunState: DryRunState                                   # survives page switches and update()
+  # builds one DefinitionContext: createApiKey → configManager.generateApiKey; replaceConfig/alwaysUpdateLinks → plugin;
+  # its host wraps saveSettings so a save error is tagged (SaveFailure) and told apart from a rejected value
+  # setControlValue: after a successful set, update() for KEYS_REQUIRING_UPDATE ∪ SECURITY_KEYS_REQUIRING_UPDATE ∪ apiKeyRequiresUpdate;
+  # on any error: Notice (save failure → "Could not save Kado settings" via reportSaveFailure; otherwise the error's message),
+  # then update() so the controls show the stored values again; the error is not rethrown to Obsidian
 
 SettingsBindings:
   get(key: BindingKey): unknown
@@ -433,8 +444,8 @@ sequenceDiagram
 ### Error Handling
 
 - Invalid control value: `validate` returns the message (UI shows it, value not written); `SettingsBindings.set` re-checks and throws on invalid input so nothing invalid is persisted (defence in depth). `set` is strict: booleans and strings must have their real type; numeric text must be a plain decimal (no blank, sign, hex or exponent; integers where required); `server.port`, `server.connectionType` and `server.host` are refused while the server runs; `server.host` accepts only `0.0.0.0` or `127.0.0.1`, and `0.0.0.0` only when the connection type is public.
-- Save failure: `SettingsBindings.set` restores the binding's target (config or API key) in place to its pre-write snapshot, runs no effect and rethrows; the tab shows the Notice "Could not save Kado settings" and logs via debug log. An overlapping write may also be reverted (accepted, README Decisions Log 2026-12-10). Render-row actions: create, regenerate, delete, rename and import roll back their in-memory change on a failed save; path and tag list edits (`persist`) report the failure and keep the in-memory change, as the old tab did (accepted 2026-12-10).
-- Effect failure (server start fails, e.g. port in use): existing behaviour kept — server reports via its own error path; status bar sync still runs; toggle reflects `isRunning()` after `refreshDomState()`.
+- Save failure: `SettingsBindings.set` restores the binding's target (config or API key) in place to its pre-write snapshot, runs no effect and rethrows; the tab's `setControlValue` shows the Notice "Could not save Kado settings", logs via debug log and calls `update()` so the controls show the stored value. A rejected value shows its own message as a Notice, then `update()`. An overlapping write may also be reverted (accepted, README Decisions Log 2026-12-10). Render-row actions: create, regenerate, delete, rename and import roll back their in-memory change on a failed save; path and tag list edits (`persist`) report the failure and keep the in-memory change, as the old tab did (accepted 2026-12-10).
+- Effect failure (server start fails, e.g. port in use): the server still reports via its own error path and the status bar sync runs; if the effect throws, the value stays saved, the tab shows the error's message as a Notice and calls `update()`, so the toggle reflects `isRunning()`.
 - Key not found by ref after external change: `update()` drops the page; Obsidian falls back to the parent.
 - Import parse/validation errors: unchanged Notices.
 
@@ -474,7 +485,7 @@ Not applicable.
 
 ### User Interface & UX
 
-- Order: header (render, no heading) → general rows without heading (Server status/enable first) → groups Server, API keys, Rename, Audit logging, Developer, Backup & restore → pages Global security, Permission test (inside a headingless trailing group or as top-level items after the groups, decided at implementation by what Obsidian renders cleanly).
+- Order: header (render, no heading) → general rows without heading (Server status/enable first) → groups Server, API keys, Rename, Audit logging, Developer, Backup & restore → pages Global security, Permission test as top-level items after the groups (decided in T3.1).
 - API keys: `list` with `addItem` "Create API key", `emptyState` "No API keys yet", one `page` per key, name = label or "Unnamed key", `displayValue` "Disabled" when off.
 - Aliases (Should) sit on rows: groups, lists and pages have no `aliases` field in the 1.16 typings, so every row of an area carries the area's set:
   - Server rows (Status, Enable, Server group) → `MCP server`, `HTTP` (+ `running`, `stopped` on Status; `start`, `stop` on Enable)
@@ -532,7 +543,7 @@ Not applicable.
   - Rationale: matches the API; removes full re-renders and the focus bug class.
   - Trade-offs: render rows must pick the right call.
   - User confirmed: 2026-12-10
-- [x] **ADR-6 Test strategy:** extend the Obsidian mock with the declarative surface (`SettingTab.update/refreshDomState/get/setControlValue/icon`, `SettingPage`, `addIcon`); test behaviour on the definition tree (find item by name/id, call `setControlValue`, `action`, `render` into a sandbox) and `SettingsBindings` directly; keep component tests; add tests for the five defects and the previously untested flows (rename opt-in, export/import, regenerate/delete, Permission test page). Live check on the host for search, icon, focus and page navigation.
+- [x] **ADR-6 Test strategy:** extend the Obsidian mock with the declarative surface (`SettingTab.update/refreshDomState/get/setControlValue/icon`, `SettingPage`, `addIcon`); the mock's `SettingTab` has no `display()` (only `SettingPage` keeps it), so an accidental call fails tests; test behaviour on the definition tree (find item by name/id, call `setControlValue`, `action`, `render` into a sandbox) and `SettingsBindings` directly; keep component tests; add tests for the five defects and the previously untested flows (rename opt-in, export/import, regenerate/delete, Permission test page). Live check on the host for search, icon, focus and page navigation.
   - Rationale: behaviour over DOM structure; the mock cannot render Obsidian's real settings UI.
   - Trade-offs: definition-tree helper to maintain; real rendering verified only live.
   - User confirmed: 2026-12-10
@@ -550,7 +561,7 @@ Not applicable.
 - [ ] F1: WHEN the tab registers, THE SYSTEM SHALL return a non-empty definition tree and implement no `display()`; every plain row has a `name` (searchable); aliases per UX list; header `searchable:false`; `minAppVersion` = 1.14.0.
 - [ ] F2: THE SYSTEM SHALL place the header render row first, general rows next without heading, then the six groups with the listed sentence-case headings; Global security, Permission test and one page per key; `icon = 'kado-gate'` registered via `addIcon`.
 - [ ] F3: WHEN any inventory control is set, THE SYSTEM SHALL write the same config field with the same validation and effect; invalid values SHALL NOT be persisted; text/number changes SHALL NOT trigger `update()`; DryRunState SHALL survive page close/reopen; existing modals SHALL open for their actions; `onExternalSettingsChange` SHALL call `update()`.
-- [ ] F4: WHEN a key is regenerated or renamed, THE SYSTEM SHALL keep its page id; WHEN `enabled` is toggled, THE SYSTEM SHALL persist it and the list SHALL show "Disabled"; WHEN keys are created/deleted/toggled, THE SYSTEM SHALL call `syncServerStatusBar()`; create SHALL show the Notice; delete SHALL remove the page.
+- [ ] F4: WHEN a key is regenerated or renamed, THE SYSTEM SHALL keep its page id; WHEN `enabled` is toggled, THE SYSTEM SHALL persist it and the list SHALL show "Disabled"; WHEN keys are created/deleted/toggled, THE SYSTEM SHALL call `syncServerStatusBar()`, which counts enabled keys only; create SHALL show the Notice; delete SHALL remove the page.
 - [ ] F5: WHEN `audit.enabled` changes, "View audit log" visibility SHALL follow without re-render; WHEN an import is applied, `plugin.settings` SHALL reference the new config and server/audit/debug/status bar/tab SHALL be refreshed.
 - [ ] F6: Docs listed in `research.md` SHALL describe sections and pages, searchability and Obsidian ≥ 1.14.
 
@@ -565,7 +576,7 @@ Not applicable.
 - `ButtonComponent.setWarning` deprecated → `setDestructive()` (3 call sites).
 
 ### Implementation Gotchas
-- Header render row needs a `name` (required by the type); hide the row's info area (`setting.infoEl`) so the name is not shown twice next to `HeaderSection` (Hashi spec 007).
+- Header render row needs a `name` (required by the type); hide the row's info and control areas (`setting.infoEl`, `setting.controlEl`; also hidden by `.kado-settings-header` CSS — keep whichever the live check in T4.2 shows is needed) so the name is not shown twice and the hanko sits at the right edge (Hashi spec 007).
 - The `number` control passes `defaultValue` or 0 for unparseable input — a non-number port reaches validation as 0 and gets the range message.
 - Audit "Log directory" becomes the built-in `folder` control (vault-relative, suggestions built in) instead of text + Browse with `VaultFolderModal` (which offered `** (Full vault)`, meaningless for a log folder); the `..`/leading-`/` validation stays as `validate`. Hidden folders are typed, not suggested.
 - `render` must return a cleanup function or `undefined` — never the `Setting` (concise arrows!) and never a promise.
