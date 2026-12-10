@@ -1,0 +1,44 @@
+# Specification: 011-declarative-settings
+
+## Status
+
+| Field | Value |
+|-------|-------|
+| **Created** | 2026-12-10 |
+| **Current Phase** | SDD |
+| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
+| **Model tier** | {{MODEL_TIER}} |
+| **Last Updated** | 2026-12-10 |
+
+## Documents
+
+| Document | Status | Notes |
+|----------|--------|-------|
+| requirements.md | completed | Approved 2026-12-10 |
+| solution.md | pending |  |
+| plan/ | pending |  |
+
+**Status values**: `pending` | `in_progress` | `completed` | `skipped`
+
+**Decomposition tier**: `Direct` (no plan) | `Incremental` (phase plan). Set by the classifier at the decomposition step and confirmed by the user; leave the placeholder until then. Read back by `spec.py --read`, which treats anything it does not recognise as absent.
+
+**Model tier**: `routine` | `hard` | `frontier`. The classifier recommends it at the decomposition step and the user confirms it; leave the placeholder until then. `spec.py --read` treats anything it does not recognise as absent.
+
+## Decisions Log
+
+| Date | Decision | Rationale |
+|------|----------|-----------|
+| 2026-12-10 | Spec created | Kokoro handoff 2026-11-27 (ADR-032): migrate the settings tab to the declarative settings API (Obsidian ≥ 1.13) |
+| 2026-12-10 | Start with PRD; Standard research mode | User choice |
+| 2026-12-10 | minAppVersion 1.14.0, types from obsidian@1.16.0 | Stable page `id` per API key avoids the rename-strands-user-on-empty-page bug |
+| 2026-12-10 | Pre-existing bugs in scope: regenerate → empty tab, stale status-bar key count, audit-log row lag, key `enabled` toggle, stale plugin.settings after import | User choice; all live in the settings flow being rewritten |
+| 2026-12-10 | Drop the jump to a new key's page after Create | No navigation API in Obsidian; a Notice points the user to the key in the list |
+| 2026-12-10 | trashFile boolean result handled separately | Issue #161; out of scope |
+| 2026-12-10 | PRD approved | 6 must-have features (search, layout/brand, parity, key fixes, immediate state, docs) |
+
+## Context
+
+Source: `_inbox/from-kokoro/2026-11-27_kokoro-to-kado_declarative-settings-adr-032.md` (Kokoro ADR-032, `global/decisions/ADR-032-obsidian-declarative-settings.md`). Kokoro pins the target shape (declarative only, brand header first headingless render row, sidebar icon via addIcon, groups/pages/list layout, render callbacks return cleanup or undefined); mechanism is Kado's.
+
+---
+*This file is managed by the xdd-meta skill.*

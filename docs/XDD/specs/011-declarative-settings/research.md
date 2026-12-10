@@ -1,0 +1,38 @@
+# Research notes — 011 declarative settings
+
+Synthesis of three research passes (2026-12-10): current settings UI inventory, Obsidian declarative settings API (types 1.12.3 → 1.16.0, developer docs, Linter example), test/docs impact. Input for the PRD and SDD; not a spec document.
+
+## Current settings UI (Kado 1.5.0)
+
+- `src/settings/SettingsTab.ts`: hand-rolled tab bar (General, Global Security, Permission Test, one tab per API key `API Key · <label>`), scroll buttons + scroll restore (`kado-tab-*`, `kado-hidden`), full re-render via `onRedisplay = () => this.display()` (~25 call sites), `onSwitchTab` (after Create key → new key tab; after Delete → General). Instance state: `activeTab`, `tabStripScroll`, `dryRunState`. No `hide()`, no live updates; values computed once per render.
+- `main.ts:181-182` registers the tab; `main.ts:271-274` `onExternalSettingsChange` → `settingsTab.display()` (must become `update()`); status bar click → `app.setting.openTabById(manifest.id)` (unaffected).
+- **General** (`tabs/GeneralTab.ts`), headings: Server (Status text, Enable toggle → start/stop server + status bar, Connection type dropdown locked while running, Bind address shown when public & stopped, Port text 1–65535 locked while running, Rate limit / window texts editable live without re-render), API keys (Create API key button), Rename (branch on Obsidian "auto-update internal links": info row, or opt-in toggle via `RenameRiskModal` + Rename timeout seconds→ms), Audit logging (enable, log directory text + Browse `VaultFolderModal`, filename, max size MB→bytes, max retained, View log button shown when enabled), Developer (Debug logging toggle with setup-guide link), Backup & restore (Export config download, Import config file picker → `ImportConfigModal` → replaceConfig → server restart if general changed).
+- **Global Security** (`tabs/GlobalSecurityTab.ts`): Access mode toggle (whitelist/blacklist) + zero-rules blacklist warning, Open Notes (2 toggles, wording by listMode×scope), Paths (custom `PathEntry` rows: input, browse, `PermissionMatrix`; add/remove), Tag rules (`TagRulesSection`: tagAllow / tagDeny lists), Search tags (`TagEntry` rows).
+- **API key** (`tabs/ApiKeyTab.ts`, per key): Key name text + Rename button, API key display + Copy, Regenerate (ConfirmModal; changes `key.id`), Access mode, Open Notes, Paths (folder picker restricted to global prefixes, matrix capped by the matching global path), Tag rules, Search tags (limited to global tags), Danger zone Delete (ConfirmModal).
+- **Permission Test** (`tabs/DryRunTab.ts`): form (API key, Operation, Data type, Path/Source, Target, Note tags, Search tag) with `PathInputSuggest`/`TagInputSuggest`; state `DryRunState` on the tab instance, never saved; result rebuilt in place (`recompute`) to keep focus; operation change re-renders the form only. Uses `runDryRun` over the real gate chain.
+- **Header** (`HeaderSection.ts`): name · version · author · Documentation link, tagline, hanko PNG (data URI via esbuild). CSS `.kado-settings-header`, `.kado-header-*`, `.kado-tagline`, `.kado-header-hanko`.
+- **Brand glyph:** no SVG for 門 (only `<text>` in `assets/kado_banner_final.svg`); no `addIcon`/`setIcon` anywhere; esbuild has no `.svg` loader.
+- **Versions:** `manifest.json` minAppVersion 1.6.6; `versions.json` 1.5.0 → 1.6.6; `obsidian` only as peerDependency `>=1.5.7`, lockfile resolves 1.12.3.
+- **Pre-existing bugs:** (1) Regenerate changes `key.id` → "Key not found." tab; (2) `ApiKeyConfig.enabled` has no UI toggle; (3) status-bar key count not refreshed on key create/delete; (4) "View audit log" row visibility lags the audit toggle; (5) `plugin.settings` not reassigned after import (`replaceConfig`).
+- **Unused CSS already:** `.kado-listmode*` (except warning), `.kado-area-*`, `.kado-effective-*`, `.kado-inherited-label`, `.kado-folder-picker`.
+
+## Obsidian declarative settings API
+
+- Latest `obsidian` npm: **1.16.0** (MIT). Item `id` (`@since 1.14.0`) only present in the 1.16.0 typings. `secret` control `@since 1.13.2`.
+- `SettingTab`: `icon: IconName` (1.11), `getSettingDefinitions(): SettingDefinitionItem[]`, `update()` (re-runs definitions; safe while closed), `refreshDomState()` (re-evaluates `visible`/`disabled`, no re-render), `getControlValue(key)` / `setControlValue(key, value)` (default: top-level `plugin.settings` + `saveData`; override for nested config — then persistence is ours), `display()` deprecated and not called when definitions are non-empty. `addIcon(id, svg)`.
+- Items: control rows (`toggle`, `text`, `textarea`, `number` min/max/step, `slider`, `dropdown`, `file`, `folder`, `color`, `secret`) with `key`, `defaultValue`, `validate` (UI gate only), `disabled`; `action` rows `(el, index) => void`; `render` rows `(setting, group) => void | (() => void)` (cleanup before teardown; compiler rejects other return types); empty (name/desc) rows. Base fields: `name`, `id?`, `desc` (string | fragment), `aliases`, `searchable`, `visible`.
+- `group` (heading, items; cannot nest groups), `list` (addItem, onDelete — must call `update()`, onReorder, emptyState), `page` (`items` or `page: () => SettingPage` imperative; `displayValue`, `status: 'warning'`; names unique among siblings; `id` since 1.14).
+- No navigation API (cannot open a page from code). Render/imperative content is not searchable and not auto-saved. Modals stay imperative.
+- Docs rules: general settings first without heading; headings only with ≥ 2 sections; sentence case; no "settings"/plugin name in headings; one control per row; keep `getSettingDefinitions()` cheap (also used for search indexing).
+- Pitfalls: page renamed by its name → user lands on an empty page (fixed by `id`, 1.14); list-of-pages depth bug after `update()` fixed in 1.13.4; classes set in `render` persist on row reuse.
+- Example: platers/obsidian-linter `src/ui/settings.ts` (MIT; patterns only) — general rows first, groups, page per rule, list page with modal add, get/setControlValue path overrides, `refreshDomState()` after render-row saves.
+- Typings bump 1.12.3 → 1.16.0: `trashFile` returns boolean (issue #161, out of scope), `ButtonComponent.setWarning` deprecated (use `setDestructive`; 3 call sites), codemirror/moment peer bumps, `TExternalFile extends TFile`.
+- Lint: eslint-plugin-obsidianmd 0.4.2 already has `prefer-setting-definitions` (currently off in `eslint.config.mts:27-32` — re-enable), `require-display`, `no-deprecated-display`, `prefer-update-over-display`, `no-problematic-settings-headings` (flags "General", "settings", plugin name in headings).
+- Kokoro ADR-032 itself is not readable from the container (only the handoff in `Kokoro/_outbox/for-kado/`).
+
+## Tests and docs impact
+
+- jsdom tests drive the DOM through the mocked `Setting`; ~55 tab-level tests (`test/settings.test.ts` 11, `GeneralTab` 13, `GlobalSecurityTab` 13, `ApiKeyTab` 17, `HeaderSection` 2) need rewriting against the definition tree; ~69 component tests mostly survive.
+- `test/__mocks__/obsidian.ts` needs `SettingTab` (icon, update, refreshDomState, get/setControlValue), `getSettingDefinitions`, `SettingPage`, `addIcon`/`setIcon`.
+- Untested today: Permission Test UI, rename opt-in, export/import, regenerate/delete key, audit folder browse.
+- Docs describing tabs: `docs/configuration.md` (L3, L7, L26, L159, L192-220), `README.md` (L43, L113-137), `docs/example-configs.md` (L20, L35, L68), `docs/api-reference.md` (L54, L62, L835), `docs/how-it-works.md` (L172), `docs/development.md` (L58-60, L112), `docs/live-testing.md` (L106), `docs/ai/memory/troubleshooting.md` (L15-20). Screenshots `assets/settings-*.png` become stale.
