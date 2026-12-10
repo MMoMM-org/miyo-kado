@@ -1,5 +1,6 @@
 /**
- * HeaderSection — persistent header rendered above the tab row in KadoSettingsTab.
+ * HeaderSection — the brand header, rendered into the first row of the settings
+ * tab by definitions/header.ts.
  *
  * Why this file exists: the header surfaces plugin identity (name, version,
  * author, documentation link) sourced directly from manifest.json plus the
@@ -67,9 +68,8 @@ export class HeaderSection {
 	/**
 	 * Populates a container with the plugin header.
 	 *
-	 * @param containerEl — target element to render into; the orchestrator
-	 *   (KadoSettingsTab) supplies this so the header lands in the correct
-	 *   layout slot.
+	 * @param containerEl — target element to render into; the header render
+	 *   row (definitions/header.ts) passes its row element.
 	 */
 	render(containerEl: HTMLElement): void {
 		const {manifest} = this.plugin;

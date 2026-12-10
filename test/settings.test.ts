@@ -11,9 +11,9 @@ import KadoPlugin from '../src/main';
 import {TEST_PLUGIN_MANIFEST, asApp, App as MockApp, Notice} from './__mocks__/obsidian';
 import {KadoSettingsTab} from '../src/settings/SettingsTab';
 import {ConfigManager} from '../src/core/config-manager';
-import {createDefaultConfig} from '../src/types/canonical';
+import {createDefaultConfig, createDefaultPermissions} from '../src/types/canonical';
 import type {KadoConfig} from '../src/types/canonical';
-import {findGroupByHeading, isGroup, isPage, isRender, openPage} from './settings/definition-tree';
+import {findGroupByHeading, isGroup, isPage, isRender, openPage, renderRow, walkItems} from './settings/definition-tree';
 
 interface TabFixture {
 	plugin: KadoPlugin;
@@ -70,6 +70,29 @@ describe('KadoSettingsTab', () => {
 
 		it('does not override display()', () => {
 			expect(Object.prototype.hasOwnProperty.call(KadoSettingsTab.prototype, 'display')).toBe(false);
+		});
+
+		it('produces no old tab-bar element or class anywhere in the rendered tree (PRD F1.5)', () => {
+			const {tab, configManager, config} = makeTab();
+			const key = configManager.generateApiKey('Claude');
+			config.security.paths = [{path: 'Notes/**', permissions: createDefaultPermissions()}];
+			config.security.tags = ['project'];
+			key.paths = [{path: 'Notes', permissions: createDefaultPermissions()}];
+			key.tags = ['project'];
+
+			const items = tab.getSettingDefinitions();
+			const hosts: HTMLElement[] = [];
+			for (const item of walkItems(items)) {
+				if (isRender(item)) hosts.push(renderRow(item).containerEl);
+				if (isPage(item) && item.page) hosts.push(openPage(item).rootEl);
+			}
+			const classes = hosts.flatMap(el => [el, ...Array.from(el.querySelectorAll('*'))])
+				.flatMap(el => Array.from(el.classList));
+
+			expect(hosts.length).toBeGreaterThan(10);
+			expect(classes).toContain('kado-path-entry');
+			expect(classes.filter(c => /^kado-(tab|hidden)(-|$)/.test(c))).toEqual([]);
+			expect(classes).not.toContain('kado-settings');
 		});
 	});
 
@@ -157,6 +180,28 @@ describe('KadoSettingsTab', () => {
 			expect(config.debugLogging).toBe(false);
 			expect(noticeMessages()).toEqual(['Could not save Kado settings']);
 			expect(debug).toHaveBeenCalled();
+			debug.mockRestore();
+		});
+
+		it('reports an effect that fails after a successful save and keeps the saved value', async () => {
+			const {tab, plugin, config} = makeTab();
+			plugin.mcpServer.start = vi.fn(async () => { throw new Error('Port 23026 is already in use'); });
+			const update = vi.spyOn(tab, 'update');
+			await tab.setControlValue('server.enabled', true);
+			expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
+			expect(config.server.enabled).toBe(true);
+			expect(noticeMessages()).toEqual(['Port 23026 is already in use']);
+			expect(update).toHaveBeenCalledTimes(1);
+		});
+
+		it('rebuilds the tree after a failed save, so controls show the stored value', async () => {
+			const {tab, plugin} = makeTab();
+			plugin.saveSettings = vi.fn(async () => { throw new Error('disk full'); });
+			const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+			const update = vi.spyOn(tab, 'update');
+			await tab.setControlValue('server.rateLimitMaxRequests', '50');
+			expect(update).toHaveBeenCalledTimes(1);
+			expect(tab.getControlValue('server.rateLimitMaxRequests')).not.toBe(50);
 			debug.mockRestore();
 		});
 

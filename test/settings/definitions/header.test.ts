@@ -23,6 +23,23 @@ describe('buildHeaderDefinition', () => {
 		expect(setting.infoEl.hidden).toBe(true);
 	});
 
+	it('hides the empty control area so the hanko sits at the right edge', () => {
+		const {setting, cleanup} = renderRow(item);
+		expect(setting.controlEl.hidden).toBe(true);
+		cleanup?.();
+		expect(setting.controlEl.hidden).toBe(false);
+	});
+
+	it('places the header text before the hanko, after the hidden row areas', () => {
+		const {setting} = renderRow(item);
+		const children = Array.from(setting.settingEl.children);
+		const text = children.findIndex(el => el.classList.contains('kado-header-text'));
+		const hanko = children.findIndex(el => el.classList.contains('kado-header-hanko'));
+		expect(text).toBeGreaterThan(children.indexOf(setting.controlEl));
+		expect(hanko).toBe(children.length - 1);
+		expect(text).toBeLessThan(hanko);
+	});
+
 	it('renders the HeaderSection identity, tagline and hanko into the row', () => {
 		const {setting} = renderRow(item);
 		const text = setting.settingEl.textContent ?? '';

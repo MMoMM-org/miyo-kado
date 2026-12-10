@@ -368,8 +368,7 @@ export class SettingTab {
 		return undefined;
 	}
 	setControlValue(_key: string, _value: unknown): void | Promise<void> {}
-	/** Legacy imperative rendering; stays until spec 011 T3.2 retires it. */
-	display(): void {}
+	/** Called when the tab closes; Kado's tab has nothing to tear down. */
 	hide(): void {}
 }
 

@@ -223,12 +223,12 @@ describe('KadoPlugin', () => {
 			await plugin.onload();
 			const tab = registeredTab(plugin);
 			const update = vi.spyOn(tab, 'update');
-			const display = vi.spyOn(tab, 'display');
+			// The mock tab has no display(), so a display() call here would throw and fail the test.
+			expect('display' in tab).toBe(false);
 			// ConfigManager holds the loadData bound at onload, so change what that mock returns.
 			vi.mocked(plugin.loadData).mockImplementation(async () => ({server: {enabled: false, host: '127.0.0.1', port: 4002}}));
 			await plugin.onExternalSettingsChange();
 			expect(update).toHaveBeenCalledTimes(1);
-			expect(display).not.toHaveBeenCalled();
 			expect(tab.getControlValue('server.port')).toBe(4002);
 		});
 

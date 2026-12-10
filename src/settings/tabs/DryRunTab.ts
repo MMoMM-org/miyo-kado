@@ -1,12 +1,11 @@
 /**
- * DryRunTab — the "Permission test" form renderer (#83), shared by the old
- * settings tab and the declarative Permission test page (spec 011, ADR-3).
+ * DryRunTab — the "Permission test" form (#83), mounted by the declarative
+ * Permission test page (spec 011, ADR-3; pages/PermissionTestPage.ts).
  *
  * Lets the user pick a key + operation + data type + path (+ optional note tags
  * and search tag) and see, live, whether that request would be ALLOWED or
- * DENIED, which gate decided and why — running the real permission chain and
- * tag access policy via runDryRun (no duplicated logic, read-only, never writes
- * to the vault). Note tags default to the note's cached tags (#81).
+ * DENIED. This file owns the form and its state; the verdict readout lives in
+ * DryRunResult.ts.
  *
  * Form state lives outside the form (passed in as `state`, owned by the
  * settings tab) so it survives re-renders, page switches and switching the
@@ -17,18 +16,13 @@
  * that closes the path/tag suggesters of the current render.
  */
 
-import {Setting, TFolder} from 'obsidian';
+import {Setting} from 'obsidian';
 import type {App} from 'obsidian';
-import type KadoPlugin from '../../main';
-import {createDefaultGateChain} from '../../core/permission-chain';
-import {runDryRun, toSubtreeProbe} from '../../core/dry-run';
-import type {DryRunInput, DryRunOperation} from '../../core/dry-run';
+import type {DryRunOperation} from '../../core/dry-run';
 import type {ApiKeyConfig, KadoConfig, ReadDataType} from '../../types/canonical';
-import {hasTagRules} from '../../core/tag-access';
-import {normalizeFrontmatterTags} from '../../core/note-tags';
-import {createNoteTagSource} from '../../obsidian/note-tag-source';
 import {PathInputSuggest} from '../components/PathInputSuggest';
 import {TagInputSuggest} from '../components/TagInputSuggest';
+import {renderDryRunResult} from './DryRunResult';
 
 /** Persisted form state for the dry-run form (held on the settings tab instance). */
 export interface DryRunState {
@@ -47,11 +41,6 @@ export interface DryRunState {
 export interface DryRunEnv {
 	app: App;
 	getConfig(): KadoConfig;
-}
-
-export interface DryRunFormOptions {
-	/** Draws a "Permission test" heading; off on the page, whose titlebar already names it. */
-	heading: boolean;
 }
 
 /** Fresh default dry-run form state. */
@@ -98,7 +87,6 @@ interface DryRunForm {
 	containerEl: HTMLElement;
 	env: DryRunEnv;
 	state: DryRunState;
-	options: DryRunFormOptions;
 	track(suggester: Closeable): void;
 	/** Structural redraw (operation switch alters data-type options + visible fields). */
 	rerender(): void;
@@ -114,14 +102,13 @@ export function mountDryRunForm(
 	containerEl: HTMLElement,
 	env: DryRunEnv,
 	state: DryRunState,
-	options: DryRunFormOptions = {heading: false},
 ): () => void {
 	const suggesters: Closeable[] = [];
 	const dispose = (): void => {
 		for (const suggester of suggesters.splice(0)) suggester.close();
 	};
 	const form: DryRunForm = {
-		containerEl, env, state, options,
+		containerEl, env, state,
 		track: (suggester) => suggesters.push(suggester),
 		rerender: () => {
 			dispose();
@@ -131,12 +118,6 @@ export function mountDryRunForm(
 	};
 	drawForm(form);
 	return dispose;
-}
-
-/** The old settings tab's entry point (removed with the tab at the Phase 3 cut-over). */
-export function renderDryRunTab(containerEl: HTMLElement, plugin: KadoPlugin, state: DryRunState): void {
-	const env: DryRunEnv = {app: plugin.app, getConfig: () => plugin.configManager.getConfig()};
-	mountDryRunForm(containerEl, env, state, {heading: true});
 }
 
 function drawForm(form: DryRunForm): void {
@@ -160,12 +141,12 @@ function drawForm(form: DryRunForm): void {
 	drawSearchTagRow(form);
 
 	const resultEl = containerEl.createDiv({cls: 'kado-dryrun-result'});
-	form.recompute = () => renderResult(resultEl, form.env, state);
+	form.recompute = () => renderDryRunResult(resultEl, form.env, state);
 	form.recompute();
 }
 
+/** No heading: the page titlebar already names it. */
 function drawIntro(form: DryRunForm): void {
-	if (form.options.heading) new Setting(form.containerEl).setName('Permission test').setHeading();
 	form.containerEl.createEl('p', {
 		cls: 'setting-item-description',
 		text: 'Simulate a request against the real permission chain — no vault access, nothing is written. '
@@ -283,106 +264,4 @@ function drawSearchTagRow(form: DryRunForm): void {
 			text.onChange(set);
 			form.track(new TagInputSuggest(form.env.app, text.inputEl, set));
 		});
-}
-
-/** Renders the verdict + tag-scope readout into the (static) result container. */
-function renderResult(resultEl: HTMLElement, env: DryRunEnv, state: DryRunState): void {
-	resultEl.empty();
-	const config = env.getConfig();
-	// The ref resolves to the key at run time; a key removed meanwhile has none.
-	const key = config.apiKeys.find((k) => k.ref === state.keyRef);
-	if (!key) {
-		hint(resultEl, 'The selected API key no longer exists. Choose another key.');
-		return;
-	}
-	const missing = missingInputHint(state);
-	if (missing) {
-		hint(resultEl, missing);
-		if (state.tag.trim() !== '') renderTagScope(resultEl, config, key, state);
-		return;
-	}
-	renderVerdict(resultEl, env, config, key, state);
-}
-
-function hint(resultEl: HTMLElement, text: string): void {
-	resultEl.createEl('p', {cls: 'setting-item-description', text});
-}
-
-/** Path-based operations need a path (and rename a target) before a meaningful verdict. */
-function missingInputHint(state: DryRunState): string | null {
-	if (state.operation !== 'search' && state.path.trim() === '') return 'Enter a path to see the result.';
-	if (state.operation === 'rename' && state.target.trim() === '') return 'Enter a target path to see the result.';
-	return null;
-}
-
-function renderVerdict(resultEl: HTMLElement, env: DryRunEnv, config: KadoConfig, key: ApiKeyConfig, state: DryRunState): void {
-	const enteredPath = state.path.trim();
-	const input = probeInput(env, key, state);
-	const noteTags = resolveNoteTags(env.app, state, enteredPath);
-	input.noteTags = noteTags.tags;
-	const result = runDryRun(input, config, createDefaultGateChain());
-
-	if (input.path !== enteredPath) {
-		hint(resultEl, `Folder selected — tested as its contents (${input.path}).`);
-	}
-	const verdict = resultEl.createDiv({cls: `kado-dryrun-verdict ${result.allowed ? 'is-allowed' : 'is-denied'}`});
-	verdict.createSpan({cls: 'kado-dryrun-badge', text: result.allowed ? 'ALLOWED' : 'DENIED'});
-	if (result.mode) verdict.createSpan({cls: 'kado-dryrun-mode', text: result.mode === 'move' ? 'move' : 'rename'});
-	if (!result.allowed && result.gate) {
-		resultEl.createEl('p', {cls: 'kado-dryrun-gate', text: `Deciding gate: ${result.gate}`});
-	}
-	resultEl.createEl('p', {cls: 'kado-dryrun-reason', text: result.reason});
-
-	if (hasTagRules(config, key) && state.operation !== 'search') {
-		const list = noteTags.tags && noteTags.tags.length > 0 ? noteTags.tags.map((t) => `#${t}`).join(', ') : 'none';
-		hint(resultEl, `Note tags used for tag rules (${noteTags.origin}): ${list}`);
-	}
-	if (state.tag.trim() !== '') renderTagScope(resultEl, config, key, state, result.tagScope);
-}
-
-/**
- * The chain input. A whitelisted folder `X` covers its subtree (`X/**`), which
- * does not match the bare folder path — so folder selections are probed as
- * `X/` (see toSubtreeProbe).
- */
-function probeInput(env: DryRunEnv, key: ApiKeyConfig, state: DryRunState): DryRunInput {
-	const isFolder = (p: string): boolean => env.app.vault.getAbstractFileByPath(p) instanceof TFolder;
-	const enteredTarget = state.target.trim();
-	return {
-		keyId: key.id,
-		operation: state.operation,
-		dataType: state.dataType,
-		path: toSubtreeProbe(state.path.trim(), isFolder(state.path.trim())),
-		target: enteredTarget ? toSubtreeProbe(enteredTarget, isFolder(enteredTarget)) : undefined,
-		tag: state.tag.trim() || undefined,
-	};
-}
-
-/**
- * Note tags for the tag-rule verdict: the user's entry when given, else the
- * note's cached tags; a path that does not exist yet counts as untagged.
- * `undefined` tags = the note exists but is not indexed (fail-closed).
- */
-function resolveNoteTags(app: App, state: DryRunState, path: string): {tags: string[] | undefined; origin: string} {
-	if (state.noteTags.trim() !== '') return {tags: normalizeFrontmatterTags(state.noteTags), origin: 'entered'};
-	if (app.vault.getFileByPath(path) === null) return {tags: [], origin: 'new note'};
-	return {tags: createNoteTagSource(app).cachedTags(path) ?? undefined, origin: 'from note'};
-}
-
-/** Renders the secondary tag-scope line. */
-function renderTagScope(
-	resultEl: HTMLElement,
-	config: KadoConfig,
-	key: ApiKeyConfig,
-	state: DryRunState,
-	precomputed?: 'in-scope' | 'out-of-scope' | 'not-checked',
-): void {
-	const scope = precomputed ?? runDryRun(
-		{keyId: key.id, operation: state.operation, dataType: state.dataType, path: state.path.trim(), tag: state.tag.trim()},
-		config, createDefaultGateChain(),
-	).tagScope;
-	if (scope === 'not-checked') return;
-	const inScope = scope === 'in-scope';
-	const line = resultEl.createEl('p', {cls: `kado-dryrun-tagscope ${inScope ? 'is-in' : 'is-out'}`});
-	line.setText(`Tag #${state.tag.trim().replace(/^#/, '')}: ${inScope ? 'in scope' : 'out of scope'} for this key`);
 }

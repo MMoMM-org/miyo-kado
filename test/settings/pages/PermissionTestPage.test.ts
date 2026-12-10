@@ -188,6 +188,13 @@ describe('PermissionTestPage — key dropdown by ref (ADR-2)', () => {
 		expect(page.rootEl.innerHTML).not.toContain(TOMO.id);
 	});
 
+	it('labels a disabled key "(disabled)" and an enabled key by its name only', () => {
+		const page = open();
+		const labels = Array.from(selects(page)[0]!.options).map(o => o.textContent);
+
+		expect(labels).toEqual(['Claude', 'Tomo (disabled)']);
+	});
+
 	it('stores the selected ref in DryRunState', () => {
 		const page = open();
 

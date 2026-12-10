@@ -1,7 +1,7 @@
 /**
  * ConfirmModal — a yes/no confirmation for destructive key actions (regenerate,
- * delete). Moved out of tabs/ApiKeyTab.ts (spec 011, T2.3) so the old tab and
- * the declarative key pages share it. Cancel comes first and has focus, so
+ * delete) on the declarative key pages (moved out of the old ApiKeyTab in
+ * spec 011, T2.3). Cancel comes first and has focus, so
  * the default answer is No; Confirm is a destructive ButtonComponent.
  */
 

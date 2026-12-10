@@ -1,7 +1,7 @@
 /**
  * PermissionMatrix — renders a 4×4 resource × CRUD dot grid.
  *
- * Reusable across GlobalSecurityTab and ApiKeyTab. Supports:
+ * Reusable across the global and per-key path rows (definitions/scope-lists.ts). Supports:
  * - Interactive mode: dots toggle permissions on click
  * - Constrained mode: dots disabled where maxPermissions disallows
  * - Read-only mode: all dots non-interactive (for effective permissions)

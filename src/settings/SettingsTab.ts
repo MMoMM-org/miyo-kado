@@ -26,7 +26,10 @@ import {KADO_ICON_ID} from './kado-icon';
 
 const READ_FAILED = 'Import failed: could not read the file';
 
-/** Marks an error thrown by the plugin's save, so the tab can tell it apart from a rejected value. */
+/**
+ * Marks an error thrown by the plugin's save, so the tab can tell it apart from a rejected value.
+ * persist() in definitions/context.ts logs this wrapper, not the original error; that is in `.reason`.
+ */
 class SaveFailure extends Error {
 	constructor(readonly reason: unknown) {
 		super('Could not save Kado settings');
@@ -69,7 +72,7 @@ export class KadoSettingsTab extends PluginSettingTab {
 			...buildGeneralDefinitions(ctx, {apiKeys: buildApiKeysList(ctx)}),
 			buildSecurityPage(ctx),
 			buildPermissionTestPage(ctx, this.dryRunState),
-		] as SettingDefinitionItem[];
+		];
 	}
 
 	getControlValue(key: string): unknown {

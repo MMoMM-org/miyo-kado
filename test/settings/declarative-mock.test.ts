@@ -98,10 +98,10 @@ describe('PluginSettingTab declarative surface', () => {
 		expect(plugin.settings).toEqual({debug: true});
 	});
 
-	it('keeps the legacy display()/hide() until T3.2', () => {
+	it('has no imperative display() (the declarative tree is the only render path) and a safe hide()', () => {
 		const {tab} = makeTab();
 
-		expect(() => tab.display()).not.toThrow();
+		expect('display' in tab).toBe(false);
 		expect(() => tab.hide()).not.toThrow();
 	});
 });

@@ -25,9 +25,8 @@ export default tseslint.config(
 	...obsidianmd.configs.recommended,
 	{
 		rules: {
-			// Targets the unreleased Obsidian 1.13+ declarative settings API (getSettingDefinitions).
-			// Re-enable once 1.13 ships and we adopt the declarative settings surface.
-			'obsidianmd/settings-tab/prefer-setting-definitions': 'off',
+			// The settings tab is declarative (spec 011); fail the lint, not just warn, on an imperative display().
+			'obsidianmd/settings-tab/prefer-setting-definitions': 'error',
 		},
 	},
 	globalIgnores([

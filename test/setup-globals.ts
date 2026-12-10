@@ -1,7 +1,7 @@
 /**
  * Registers Obsidian's ambient DOM globals (createEl, createFragment) in the jsdom
  * test environment. Obsidian injects these at runtime; source that calls them
- * directly — e.g. settings-description fragments in GeneralTab — needs them present
+ * directly — e.g. settings-description fragments in the settings definitions — needs them present
  * under vitest. Element-scoped helpers (el.createEl/createDiv/…) still come from
  * augmentEl in the obsidian mock; this only covers the free-function forms.
  */
