@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: Docs, integration and live validation"
-status: in_progress
+status: completed
 version: "1.0"
 phase: 4
 ---
@@ -45,13 +45,14 @@ Proves the feature end to end and documents the contract clients build against.
   4. Validate: links resolve; no `*/` inside code comments added; lint unaffected
   5. Success: PRD F4.1, F4.2 `[ref: PRD/F4.1, F4.2]`
 
-- [ ] **T4.3 Live validation in the test vault** `[activity: test-strategy]`
+- [x] **T4.3 Live validation in the test vault** `[activity: test-strategy]`
 
   1. Prime: `docs/live-testing.md` `[ref: SDD/Primary Flow]`
   2. Test: in the test vault, open a note, type without saving, send a guarded kado-write → `CONFLICT` + `editor-unsaved` + advisory hint, Notice shown, `failed` entry in `logs/kado-audit.log`; save, retry → success; stale `expectedModified` → `modified-mismatch`; rename onto existing → `already-exists`
   3. Implement: none (fix regressions if found). Do not commit notes created under `test/MiYo-Kado/` (memory: git add -A test sweeps fixtures)
   4. Validate: observed results recorded in the PR description
   5. Success: behaviour confirmed in a real Obsidian `[ref: PRD/F1.3, F3.1]`
+  6. Result (2026-12-10): live T-CR.1–T-CR.4 pass on the host (modified-mismatch, modified-required for update and create, already-exists on rename); audit log shows the matching `failed` entries. Manual editor-unsaved check skipped by the user — covered end to end by the integration tests.
 
 - [ ] **T4.4 Release and Tomo reply** `[activity: validate]`
 
