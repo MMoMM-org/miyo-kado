@@ -6,7 +6,9 @@
 
 import {Plugin} from 'obsidian';
 import {KadoSettingsTab} from './settings/SettingsTab';
-import type {KadoConfig} from './types/canonical';
+import type {SettingsHost} from './settings/bindings';
+import {registerKadoIcon} from './settings/kado-icon';
+import type {KadoConfig, ServerConfig} from './types/canonical';
 import {ConfigManager} from './core/config-manager';
 import {KadoMcpServer} from './mcp/server';
 import {kadoLog, kadoError, setDebugLogging} from './core/logger';
@@ -42,7 +44,7 @@ function sanitizePath(raw: string): string {
 	return raw;
 }
 
-export default class KadoPlugin extends Plugin {
+export default class KadoPlugin extends Plugin implements SettingsHost {
 	settings!: KadoConfig;
 	configManager!: ConfigManager;
 	mcpServer!: KadoMcpServer;
@@ -178,6 +180,8 @@ export default class KadoPlugin extends Plugin {
 			await this.mcpServer.start(this.configManager.getConfig().server);
 		}
 		this.syncServerStatusBar();
+		// The 門 icon must exist before the tab that names it is registered.
+		registerKadoIcon();
 		this.settingsTab = new KadoSettingsTab(this.app, this);
 		this.addSettingTab(this.settingsTab);
 
@@ -214,10 +218,40 @@ export default class KadoPlugin extends Plugin {
 		if (!cfg.server.enabled) {
 			this.statusBar.setStopped();
 		} else if (this.mcpServer?.isRunning()) {
-			this.statusBar.setListening({port: cfg.server.port, keyCount: cfg.apiKeys.length});
+			// Only keys that can authenticate count (PRD F4.4: a switched-off key is not listening).
+			this.statusBar.setListening({port: cfg.server.port, keyCount: cfg.apiKeys.filter(k => k.enabled).length});
 		} else {
 			this.statusBar.setError(`port ${cfg.server.port} unavailable`);
 		}
+	}
+
+	// ── SettingsHost (spec 011): what the settings bindings and definitions use ──
+
+	getConfig(): KadoConfig {
+		return this.configManager.getConfig();
+	}
+
+	async startServer(server: ServerConfig): Promise<void> {
+		await this.mcpServer.start(server);
+	}
+
+	async stopServer(): Promise<void> {
+		await this.mcpServer.stop();
+	}
+
+	isServerRunning(): boolean {
+		return this.mcpServer?.isRunning() ?? false;
+	}
+
+	/** Obsidian's "Automatically update internal links"; read on every call. */
+	alwaysUpdateLinks(): boolean {
+		return getAlwaysUpdateLinks(this.app);
+	}
+
+	/** Swaps in an imported config and keeps `settings` pointing at it (defect 5). Does not save. */
+	replaceConfig(config: KadoConfig): void {
+		this.configManager.replaceConfig(config);
+		this.settings = this.configManager.getConfig();
 	}
 
 	/** Opens Kado's own tab in the Obsidian settings modal (status-bar click target). */
@@ -266,11 +300,11 @@ export default class KadoPlugin extends Plugin {
 
 	/**
 	 * Called by Obsidian when plugin files change on disk (hot-reload).
-	 * Re-reads config and refreshes the settings UI if it's open.
+	 * Re-reads config and rebuilds the settings definitions (ADR-5: update(), never display()).
 	 */
 	async onExternalSettingsChange(): Promise<void> {
 		await this.loadSettings();
-		this.settingsTab?.display();
+		this.settingsTab?.update();
 	}
 
 	/** Reload settings from storage and sync to this.settings. */

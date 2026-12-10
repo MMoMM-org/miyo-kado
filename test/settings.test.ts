@@ -1,141 +1,233 @@
 /**
- * Behavioral tests for KadoSettingsTab (new tab-based UI).
- * Tests the settings tab renders without errors and exposes core actions.
+ * Behavioural tests for KadoSettingsTab, the declarative settings tab shell
+ * (spec 011, T3.1; PRD F1.5, F2.1, F2.3, F3.2, F3.4; SDD ADR-1, ADR-5).
+ * The tab is wired to a real KadoPlugin with a stubbed ConfigManager save and
+ * MCP server, so get/setControlValue run through the real SettingsBindings.
  */
 
-import {describe, it, expect, vi} from 'vitest';
-import {App} from 'obsidian';
+import {describe, it, expect, vi, beforeEach} from 'vitest';
+import type {SettingDefinitionItem, SettingDefinitionList, SettingDefinitionPage} from 'obsidian';
 import KadoPlugin from '../src/main';
-import {TEST_PLUGIN_MANIFEST, asApp, App as MockApp} from './__mocks__/obsidian';
+import {TEST_PLUGIN_MANIFEST, asApp, App as MockApp, Notice} from './__mocks__/obsidian';
 import {KadoSettingsTab} from '../src/settings/SettingsTab';
 import {ConfigManager} from '../src/core/config-manager';
 import {createDefaultConfig} from '../src/types/canonical';
 import type {KadoConfig} from '../src/types/canonical';
+import {findGroupByHeading, isGroup, isPage, isRender, openPage} from './settings/definition-tree';
 
-/** Factory: creates a fully wired KadoSettingsTab with controllable config. */
-const getMockTab = (configOverrides?: Partial<KadoConfig>): {
+interface TabFixture {
 	plugin: KadoPlugin;
 	tab: KadoSettingsTab;
 	configManager: ConfigManager;
-} => {
-	const config = {...createDefaultConfig(), ...configOverrides};
-	const configManager = new ConfigManager(
-		async () => config,
-		vi.fn(async () => {}),
-	);
-	(configManager as unknown as {config: typeof config}).config = config;
+	config: KadoConfig;
+	running: {value: boolean};
+}
 
-	const plugin = new KadoPlugin(asApp(new MockApp()), TEST_PLUGIN_MANIFEST);
+/** A KadoSettingsTab on a real KadoPlugin with a stubbed save and MCP server. */
+function makeTab(configOverrides?: Partial<KadoConfig>): TabFixture {
+	const config = {...createDefaultConfig(), ...configOverrides};
+	const configManager = new ConfigManager(async () => config, vi.fn(async () => {}));
+	configManager.replaceConfig(config);
+
+	const app = new MockApp();
+	const plugin = new KadoPlugin(asApp(app), TEST_PLUGIN_MANIFEST);
 	plugin.configManager = configManager;
 	plugin.settings = configManager.getConfig();
 	plugin.saveSettings = vi.fn(async () => {});
-
-	// Mock manifest for version display
-	(plugin as unknown as {manifest: {name: string; version: string}}).manifest = {name: 'Kado', version: '1.0.0-test'};
-
-	// Mock mcpServer
+	const running = {value: false};
 	plugin.mcpServer = {
-		isRunning: vi.fn(() => false),
-		start: vi.fn(async () => {}),
-		stop: vi.fn(async () => {}),
+		isRunning: vi.fn(() => running.value),
+		start: vi.fn(async () => { running.value = true; }),
+		stop: vi.fn(async () => { running.value = false; }),
 	} as unknown as typeof plugin.mcpServer;
 
-	const tab = new KadoSettingsTab(new App(), plugin);
-	return {plugin, tab, configManager};
-};
+	const tab = new KadoSettingsTab(asApp(app), plugin);
+	return {plugin, tab, configManager, config, running};
+}
+
+/** Short label for an item, to assert the top-level order. */
+function label(item: SettingDefinitionItem): string {
+	if (isPage(item)) return `page:${item.name}`;
+	if (isGroup(item)) return `group:${item.heading ?? ''}`;
+	if (isRender(item)) return `render:${item.name}`;
+	return 'name' in item ? `row:${item.name}` : 'unknown';
+}
+
+function noticeMessages(): string[] {
+	return Notice._instances.map(n => n.message);
+}
+
+beforeEach(() => {
+	Notice._reset();
+});
 
 describe('KadoSettingsTab', () => {
-	describe('class contract', () => {
-		it('is instantiable with an app and plugin', () => {
-			const {tab} = getMockTab();
-			expect(tab).toBeInstanceOf(KadoSettingsTab);
+	describe('shell', () => {
+		it('uses the 門 gate icon', () => {
+			const {tab} = makeTab();
+			expect(tab.icon).toBe('kado-gate');
+		});
+
+		it('does not override display()', () => {
+			expect(Object.prototype.hasOwnProperty.call(KadoSettingsTab.prototype, 'display')).toBe(false);
 		});
 	});
 
-	describe('display', () => {
-		it('renders without throwing', () => {
-			const {tab} = getMockTab();
-			expect(() => tab.display()).not.toThrow();
+	describe('getSettingDefinitions', () => {
+		it('returns header → general rows → groups → pages in SDD order', () => {
+			const {tab, plugin} = makeTab();
+			const items = tab.getSettingDefinitions();
+			expect(items.map(label)).toEqual([
+				`render:${plugin.manifest.name}`,
+				'render:Status',
+				'row:Enable',
+				'group:Server',
+				'group:API keys',
+				'group:Rename',
+				'group:Audit logging',
+				'group:Developer',
+				'group:Backup & restore',
+				'page:Global security',
+				'page:Permission test',
+			]);
 		});
 
-		it('clears the container before rendering', () => {
-			const {tab} = getMockTab();
-			tab.containerEl.appendChild(document.createElement('span'));
-			tab.display();
-			const spans = tab.containerEl.querySelectorAll('span');
-			// Version header has a span, but the manually added one should be gone
-			expect(tab.containerEl.children.length).toBeGreaterThan(0);
+		it('makes the header the first, non-searchable render row', () => {
+			const {tab} = makeTab();
+			const [first] = tab.getSettingDefinitions();
+			expect(first).toMatchObject({searchable: false});
+			expect(first !== undefined && isRender(first)).toBe(true);
 		});
 
-		it('renders version header', () => {
-			const {tab} = getMockTab();
-			tab.display();
-			const text = tab.containerEl.textContent ?? '';
-			expect(text).toContain('Kado v1.0.0-test');
-		});
-
-		it('renders tab bar with General and Global Security tabs', () => {
-			const {tab} = getMockTab();
-			tab.display();
-			const tabs = Array.from(tab.containerEl.querySelectorAll('.kado-tab'))
-				.map(el => el.textContent);
-			expect(tabs).toContain('General');
-			expect(tabs).toContain('Global Security');
-		});
-
-		it('renders an API key tab for each existing key', () => {
-			const {tab, configManager} = getMockTab();
-			configManager.generateApiKey('Test Key');
-			tab.display();
-			const tabs = Array.from(tab.containerEl.querySelectorAll('.kado-tab'))
-				.map(el => el.textContent);
-			expect(tabs.some(t => t?.includes('Test Key'))).toBe(true);
+		it('lists one page per API key, keyed by the non-secret ref', () => {
+			const {tab, configManager} = makeTab();
+			const key = configManager.generateApiKey('Claude');
+			const list = findGroupByHeading(tab.getSettingDefinitions(), 'API keys') as SettingDefinitionList;
+			const pages = (list.items ?? []).filter(isPage);
+			expect(pages.map(p => [p.id, p.name])).toEqual([[key.ref, 'Claude']]);
 		});
 	});
 
-	describe('general tab (default)', () => {
-		it('renders server section headings', () => {
-			const {tab} = getMockTab();
-			tab.display();
-			const headings = Array.from(tab.containerEl.querySelectorAll('.setting-heading'))
-				.map(el => el.getAttribute('data-setting-name') ?? '');
-			expect(headings).toContain('Server');
+	describe('getControlValue', () => {
+		it('reads global keys through the bindings', () => {
+			const {tab, config} = makeTab();
+			config.server.port = 23026;
+			expect(tab.getControlValue('server.port')).toBe(23026);
 		});
 
-		it('renders server status as stopped', () => {
-			const {tab} = getMockTab();
-			tab.display();
-			const names = Array.from(tab.containerEl.querySelectorAll('[data-setting-name]'))
-				.map(el => el.getAttribute('data-setting-name') ?? '');
-			expect(names).toContain('Status');
-		});
-
-		it('renders audit logging settings', () => {
-			const {tab} = getMockTab();
-			tab.display();
-			const names = Array.from(tab.containerEl.querySelectorAll('[data-setting-name]'))
-				.map(el => el.getAttribute('data-setting-name') ?? '');
-			expect(names).toContain('Enable audit logging');
-			expect(names).toContain('Log directory');
-			expect(names).toContain('Log filename');
-			expect(names).toContain('Max log size');
-			expect(names).toContain('Max retained logs');
+		it('reads per-key fields by ref', () => {
+			const {tab, configManager} = makeTab();
+			const key = configManager.generateApiKey('Claude');
+			expect(tab.getControlValue(`key:${key.ref}.label`)).toBe('Claude');
 		});
 	});
 
-	describe('config manager integration', () => {
-		it('generates a new key via configManager', () => {
-			const {configManager} = getMockTab();
-			const beforeCount = configManager.getConfig().apiKeys.length;
-			configManager.generateApiKey('New Key');
-			expect(configManager.getConfig().apiKeys.length).toBe(beforeCount + 1);
+	describe('setControlValue', () => {
+		it('writes and saves an accepted value', async () => {
+			const {tab, plugin, config} = makeTab();
+			await tab.setControlValue('audit.enabled', false);
+			expect(config.audit.enabled).toBe(false);
+			expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
 		});
 
-		it('revokes a key via configManager', () => {
-			const {configManager} = getMockTab();
-			const key = configManager.generateApiKey('To Revoke');
-			configManager.revokeKey(key.id);
-			expect(configManager.getKeyById(key.id)?.enabled).toBe(false);
+		it('shows a rejected value\'s message and saves nothing', async () => {
+			const {tab, plugin, config} = makeTab();
+			config.server.port = 23026;
+			await tab.setControlValue('server.port', 70000);
+			expect(config.server.port).toBe(23026);
+			expect(plugin.saveSettings).not.toHaveBeenCalled();
+			expect(noticeMessages()).toHaveLength(1);
+			expect(noticeMessages()[0]).toMatch(/port/i);
+		});
+
+		it('shows the lock message when a locked value is set while the server runs', async () => {
+			const {tab, plugin, running} = makeTab();
+			running.value = true;
+			await tab.setControlValue('server.port', 4000);
+			expect(plugin.saveSettings).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual(['Port is locked while the server is running']);
+			expect(tab.getControlValue('server.port')).not.toBe(4000);
+		});
+
+		it('reports a failed save as "Could not save Kado settings" and rolls the value back', async () => {
+			const {tab, plugin, config} = makeTab();
+			plugin.saveSettings = vi.fn(async () => { throw new Error('disk full'); });
+			const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+			await tab.setControlValue('debugLogging', true);
+			expect(config.debugLogging).toBe(false);
+			expect(noticeMessages()).toEqual(['Could not save Kado settings']);
+			expect(debug).toHaveBeenCalled();
+			debug.mockRestore();
+		});
+
+		it.each([
+			['server.enabled', true],
+			['security.listMode', true],
+		])('rebuilds the tree after %s', async (key, value) => {
+			const {tab} = makeTab();
+			const update = vi.spyOn(tab, 'update');
+			await tab.setControlValue(key, value);
+			expect(update).toHaveBeenCalledTimes(1);
+		});
+
+		it('rebuilds the tree after a key label change', async () => {
+			const {tab, configManager} = makeTab();
+			const key = configManager.generateApiKey('Claude');
+			const update = vi.spyOn(tab, 'update');
+			await tab.setControlValue(`key:${key.ref}.label`, 'Tomo');
+			expect(key.label).toBe('Tomo');
+			expect(update).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not rebuild after a plain value change (keeps focus)', async () => {
+			const {tab} = makeTab();
+			const update = vi.spyOn(tab, 'update');
+			await tab.setControlValue('server.rateLimitMaxRequests', '50');
+			expect(update).not.toHaveBeenCalled();
+		});
+
+		it('starts the server and refreshes the status bar when enabled', async () => {
+			const {tab, plugin, running} = makeTab();
+			const sync = vi.spyOn(plugin, 'syncServerStatusBar');
+			await tab.setControlValue('server.enabled', true);
+			expect(plugin.mcpServer.start).toHaveBeenCalledTimes(1);
+			expect(running.value).toBe(true);
+			expect(sync).toHaveBeenCalled();
+		});
+	});
+
+	describe('definition context', () => {
+		it('creates an API key through the ConfigManager and rebuilds', async () => {
+			const {tab, configManager, plugin} = makeTab();
+			const update = vi.spyOn(tab, 'update');
+			const list = findGroupByHeading(tab.getSettingDefinitions(), 'API keys') as SettingDefinitionList;
+			list.addItem?.action(document.createElement('button'));
+			await vi.waitFor(() => expect(update).toHaveBeenCalled());
+			expect(configManager.getConfig().apiKeys).toHaveLength(1);
+			expect(plugin.saveSettings).toHaveBeenCalled();
+		});
+	});
+
+	describe('dryRunState', () => {
+		it('lives on the tab and survives update()', () => {
+			const {tab} = makeTab();
+			const state = tab.dryRunState;
+			state.path = 'notes/a.md';
+			tab.update();
+			expect(tab.dryRunState).toBe(state);
+			expect(tab.dryRunState.path).toBe('notes/a.md');
+		});
+
+		it('feeds the Permission test page built after update()', () => {
+			const {tab, configManager} = makeTab();
+			configManager.generateApiKey('Claude');
+			tab.dryRunState.path = 'notes/a.md';
+			tab.update();
+			const items = tab.getSettingDefinitions();
+			const page = items.filter(isPage).find(p => p.name === 'Permission test') as SettingDefinitionPage;
+			const opened = openPage(page);
+			const inputs = Array.from(opened.containerEl.querySelectorAll('input')).map(i => i.value);
+			expect(inputs).toContain('notes/a.md');
 		});
 	});
 });
