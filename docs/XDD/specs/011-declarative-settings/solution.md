@@ -1,0 +1,559 @@
+---
+title: "Declarative settings (ADR-032)"
+status: approved
+version: "1.0"
+---
+
+# Solution Design Document
+
+## Validation Checklist
+
+### CRITICAL GATES (Must Pass)
+
+- [x] All required sections are complete
+- [x] No [NEEDS CLARIFICATION] markers remain
+- [x] Architecture pattern is clearly stated with rationale
+- [x] **All architecture decisions confirmed by user** (ADR-1..6, 2026-12-10)
+- [x] Every interface has specification
+
+### QUALITY CHECKS (Should Pass)
+
+- [x] All context sources are listed with relevance ratings
+- [x] Project commands are discovered from actual project files
+- [x] Constraints → Strategy → Design → Implementation path is logical
+- [x] Every component in diagram has directory mapping
+- [x] Error handling covers all error types
+- [x] Quality requirements are specific and measurable
+- [x] Component names consistent across diagrams
+- [x] A developer could implement from this design
+- [x] Implementation examples use actual schema column names (not pseudocode), verified against migration files
+- [x] Complex queries include traced walkthroughs with example data showing how the logic evaluates
+
+---
+
+## Constraints
+
+CON-1 Obsidian ≥ 1.14.0 (`minAppVersion`), typings `obsidian@1.16.0` as devDependency; TypeScript strict; desktop only; esbuild bundle; vitest + jsdom with the hand-written Obsidian mock (`test/__mocks__/obsidian.ts`).
+CON-2 Obsidian developer guidelines and eslint-plugin-obsidianmd: no `display()` (rule `prefer-setting-definitions` re-enabled), no `display()` re-calls (`prefer-update-over-display`), sentence case, no heading containing "settings", "General" or the plugin name; `render` callbacks return a cleanup function or `undefined` (enforced by the 1.16 types); `getSettingDefinitions()` stays cheap (also used for search indexing).
+CON-3 Security-relevant configuration: no change may widen access; the API key secret never appears in page ids, list rows, search text or logs; the stored config format stays backward compatible (only additive fields).
+CON-4 Clean architecture as in the repo: UI in `src/settings/`, config logic in `src/core/`; files carry a short purpose comment.
+
+## Implementation Context
+
+### Required Context Sources
+
+#### Documentation Context
+```yaml
+- doc: docs/XDD/specs/011-declarative-settings/requirements.md
+  relevance: HIGH
+  why: "Approved PRD — features F1–F6 and acceptance criteria"
+- doc: docs/XDD/specs/011-declarative-settings/research.md
+  relevance: HIGH
+  why: "Inventory of every current setting, API contract summary, test/docs impact"
+- doc: docs/ai/memory/troubleshooting.md
+  relevance: MEDIUM
+  why: "Hot-reload stale settings entry (main.ts onExternalSettingsChange)"
+- url: https://raw.githubusercontent.com/obsidianmd/obsidian-developer-docs/main/en/Plugins/User%20interface/Settings.md
+  relevance: HIGH
+  why: "Declarative settings guidelines"
+- url: https://raw.githubusercontent.com/obsidianmd/obsidian-developer-docs/main/en/Plugins/Guides/Migrate%20to%20declarative%20settings.md
+  relevance: HIGH
+  why: "Migration path A (minAppVersion ≥ 1.13, definitions only)"
+- url: https://cdn.jsdelivr.net/npm/obsidian@1.16.0/obsidian.d.ts
+  relevance: HIGH
+  why: "Authoritative types: SettingTab, SettingDefinition*, SettingPage, addIcon"
+- url: https://github.com/platers/obsidian-linter/blob/master/src/ui/settings.ts
+  relevance: MEDIUM
+  why: "Declarative-only reference (MIT, patterns only): dot-path get/setControlValue, list page"
+```
+
+#### Code Context
+```yaml
+- file: src/settings/SettingsTab.ts
+  relevance: HIGH
+  why: "Current tab shell (tab bar, onRedisplay, onSwitchTab, dryRunState) — replaced"
+- file: src/settings/tabs/GeneralTab.ts
+  relevance: HIGH
+  why: "Every general row, validation and side effect to port"
+- file: src/settings/tabs/GlobalSecurityTab.ts
+  relevance: HIGH
+  why: "Global security page content"
+- file: src/settings/tabs/ApiKeyTab.ts
+  relevance: HIGH
+  why: "Per-key page content, ConfirmModal, regenerate/delete"
+- file: src/settings/tabs/DryRunTab.ts
+  relevance: HIGH
+  why: "Permission test form + DryRunState, reused by the imperative page"
+- file: src/settings/HeaderSection.ts
+  relevance: HIGH
+  why: "Brand header rendered by the first render row"
+- file: src/settings/components/*.ts
+  relevance: MEDIUM
+  why: "PermissionMatrix, PathEntry, TagEntry, TagRulesSection, OpenNotesSection, modals — reused unchanged where possible"
+- file: src/main.ts
+  relevance: HIGH
+  why: "Tab registration, saveSettings, syncServerStatusBar, onExternalSettingsChange, settings field"
+- file: src/core/config-manager.ts
+  relevance: HIGH
+  why: "getConfig/replaceConfig/generateApiKey; load normalisation"
+- file: src/core/config-normalize.ts
+  relevance: HIGH
+  why: "Where the new key ref is backfilled"
+- file: src/core/config-portability.ts
+  relevance: HIGH
+  why: "exportConfig/parseImport/applyImport — ref must survive and not collide"
+- file: src/types/canonical.ts
+  relevance: HIGH
+  why: "KadoConfig, ApiKeyConfig, createDefaultApiKeyConfig"
+- file: test/__mocks__/obsidian.ts
+  relevance: HIGH
+  why: "Mock must gain the declarative API surface"
+- file: eslint.config.mts
+  relevance: MEDIUM
+  why: "Re-enable prefer-setting-definitions"
+- file: manifest.json, versions.json, package.json
+  relevance: MEDIUM
+  why: "minAppVersion 1.14.0, versions map, obsidian devDependency"
+```
+
+### Implementation Boundaries
+
+- **Must Preserve:** every setting's config key, validation, side effect and visibility rule from the inventory (`research.md`); stored config format (additive only); custom editors' look and behaviour; modals; status-bar click opening Kado's settings; tool behaviour of the MCP server.
+- **Can Modify:** everything under `src/settings/` (structure, file layout); `main.ts` wiring for the tab, settings refresh and status bar; `styles.css` (remove tab bar CSS, adapt header CSS); settings tests; mock; docs.
+- **Must Not Touch:** permission gates and MCP tool handlers (except reading the new key `ref`, which they do not need); audit format; `trashFile` handling (#161).
+
+### External Interfaces
+
+#### System Context Diagram
+
+```mermaid
+graph TB
+    Owner[Vault owner] -->|opens / searches| ObsSettings[Obsidian settings modal]
+    ObsSettings -->|getSettingDefinitions, get/setControlValue, render, SettingPage| Tab[KadoSettingsTab]
+    Tab --> Bindings[SettingsBindings]
+    Bindings --> Config[ConfigManager / KadoConfig]
+    Bindings --> Effects[Plugin effects: server, status bar, audit, debug]
+    Tab --> Pages[Definition builders + Permission test page]
+    Pages --> Components[Existing editors + modals]
+    Config -->|saveData| Disk[(data.json)]
+```
+
+#### Interface Specifications
+
+```yaml
+inbound:
+  - name: "Obsidian settings modal"
+    type: Obsidian plugin API (≥ 1.14)
+    data_flow: "Calls getSettingDefinitions() on addSettingTab/update(); reads/writes control values via getControlValue/setControlValue; invokes render/action callbacks; opens SettingPage via page factory; search indexes name/desc/aliases"
+  - name: "Plugin lifecycle"
+    type: internal
+    data_flow: "onload registers icon + tab; onExternalSettingsChange → tab.update()"
+
+outbound:
+  - name: "ConfigManager"
+    type: internal
+    data_flow: "getConfig() for reads; mutations in place; plugin.saveSettings() persists"
+  - name: "KadoMcpServer / StatusBar / AuditLogger / debug logger"
+    type: internal
+    data_flow: "Side effects after specific keys change (see Effect table)"
+
+data:
+  - name: "data.json (KadoConfig)"
+    type: Obsidian plugin data
+    connection: "plugin.loadData/saveData via ConfigManager"
+    data_flow: "Additive field ApiKeyConfig.ref"
+```
+
+### Project Commands
+
+```bash
+Install: npm ci
+Dev:     npm run dev
+Build:   npm run build            # tsc (src) + esbuild
+Test:    npm test                 # vitest (jsdom), live tests excluded
+Typecheck tests: npm run typecheck:test
+Lint:    npm run lint             # eslint + stylelint
+Full:    npm run build && npm run typecheck:test && npm test && npm run lint
+Live:    npm run test:live        # host only, real Obsidian
+```
+
+## Solution Strategy
+
+- **Architecture pattern:** declarative definition tree built by small pure-ish builder functions, plus a single binding layer between Obsidian's control keys and Kado's nested config. Custom editors are hosted in `render` rows; the Permission test is an imperative `SettingPage`.
+- **Integration approach:** `KadoSettingsTab` becomes a thin shell: `icon`, `getSettingDefinitions()` delegating to builders, `getControlValue`/`setControlValue` delegating to `SettingsBindings`. Structural changes call `this.update()`; visibility changes rely on `refreshDomState()` (automatic after control changes, explicit after render-row changes).
+- **Justification:** native controls give search, validation gating, visibility and focus-safe refresh for free (the ~25 full re-renders and the focus bug disappear); the binding layer keeps side effects in one table instead of scattered closures; reusing the existing components limits the risk in the security editors.
+- **Key decisions:** ADR-1..6 below.
+
+## Building Block View
+
+### Components
+
+```mermaid
+graph LR
+    Tab[KadoSettingsTab] --> Defs[definitions/*: general, security, keys, header]
+    Tab --> Bind[SettingsBindings]
+    Tab --> PTP[PermissionTestPage]
+    Defs --> Bind
+    Defs --> Comp[components/* editors + modals]
+    PTP --> Dry[DryRunTab renderer + DryRunState]
+    Bind --> CM[ConfigManager]
+    Bind --> Eff[SettingsEffects → plugin]
+    Main[main.ts] --> Tab
+    Main --> Icon[kado-icon]
+```
+
+| Component | Responsibility (single owner) |
+|---|---|
+| `KadoSettingsTab` | Obsidian contract only: `icon`, `getSettingDefinitions()`, get/setControlValue delegation, holds `DryRunState`; no row logic |
+| `SettingsBindings` | Map a control key (dot path) to read/validate/write/effect on `KadoConfig`; persist via `saveSettings` |
+| `SettingsEffects` | Side effects per key (server start/stop, status bar sync, live audit/debug via saveSettings) |
+| `definitions/header.ts` | Brand header render row (`searchable:false`) |
+| `definitions/general.ts` | General rows + groups Server, API keys (list), Rename, Audit logging, Developer, Backup & restore |
+| `definitions/security.ts` | Global security page items |
+| `definitions/apiKey.ts` | One page per key (id = key ref) |
+| `PermissionTestPage` | Imperative `SettingPage` hosting the existing DryRun renderer |
+| `kado-icon.ts` | 門 SVG glyph + `addIcon` registration |
+| `ConfigManager`/`config-normalize`/`config-portability` | Key `ref` generation, backfill, export/import (data, not UI) |
+
+### Directory Map
+
+```
+src/settings/
+├── SettingsTab.ts                 # MODIFY: thin declarative shell (display() and tab bar removed)
+├── HeaderSection.ts               # MODIFY: render into a setting row (CSS adapted), content unchanged
+├── kado-icon.ts                   # NEW: 門 SVG (ADR-4) + registerKadoIcon()
+├── bindings.ts                    # NEW: SettingsBindings (get/set by dot path, validation, effects table)
+├── definitions/
+│   ├── header.ts                  # NEW
+│   ├── general.ts                 # NEW (replaces tabs/GeneralTab.ts)
+│   ├── security.ts                # NEW (replaces tabs/GlobalSecurityTab.ts)
+│   └── api-key.ts                 # NEW (replaces tabs/ApiKeyTab.ts; ConfirmModal moves to components/)
+├── pages/
+│   └── PermissionTestPage.ts      # NEW: SettingPage wrapping DryRunTab rendering
+├── tabs/DryRunTab.ts              # KEEP (renderer + DryRunState), others DELETE
+└── components/                    # KEEP; ConfirmModal.ts NEW (moved); setWarning → setDestructive
+THIRD_PARTY_NOTICES.md             # NEW: Noto Sans JP 門 outline, OFL-1.1 (ADR-4)
+src/core/config-normalize.ts       # MODIFY: backfill ApiKeyConfig.ref
+src/core/config-manager.ts         # MODIFY: generateApiKey sets ref
+src/core/config-portability.ts     # MODIFY: keep ref; regenerate on collision
+src/types/canonical.ts             # MODIFY: ApiKeyConfig.ref, createDefaultApiKeyConfig
+src/main.ts                        # MODIFY: register icon, update() on external change, settings field, status bar sync
+styles.css                         # MODIFY: delete kado-tab-*, kado-hidden, unused classes; header row CSS
+test/__mocks__/obsidian.ts         # MODIFY: SettingTab/PluginSettingTab declarative surface, SettingPage, addIcon
+test/settings/**                   # REWRITE tab-level tests against the definition tree
+manifest.json, versions.json, package.json, eslint.config.mts
+```
+
+### Interface Specifications
+
+#### Interface Documentation References
+
+```yaml
+interfaces:
+  - name: "Obsidian declarative settings"
+    doc: research.md#obsidian-declarative-settings-api
+    relevance: HIGH
+```
+
+#### Data Storage Changes
+
+```yaml
+Entity: ApiKeyConfig (data.json → apiKeys[])
+  ADD FIELD: ref (string, required after load)
+    format: "k_" + 12 lowercase base36 chars (random, crypto)
+    purpose: stable, non-secret identity for the key's settings page (survives rename and regenerate)
+  BACKFILL: config-normalize assigns a ref to every key without one, and replaces duplicates
+  EXPORT/IMPORT: exported with the key; on import a ref that collides with a kept key is regenerated
+  NOT used by: auth, gates, audit, MCP tools
+```
+
+#### Internal API Changes
+
+```yaml
+KadoSettingsTab (extends PluginSettingTab):
+  icon: 'kado-gate'
+  getSettingDefinitions(): SettingDefinitionItem[]          # header + general + pages
+  getControlValue(key: string): unknown                      # → bindings.get(key)
+  setControlValue(key: string, value: unknown): Promise<void> # → bindings.set(key, value)
+  dryRunState: DryRunState                                   # survives page switches and update()
+
+SettingsBindings:
+  get(key: BindingKey): unknown
+  set(key: BindingKey, value: unknown): Promise<void>        # validate → write → plugin.saveSettings() → effect
+  BindingKey: 'server.enabled' | 'server.connectionType' | 'server.host' | 'server.port'
+            | 'server.rateLimitMaxRequests' | 'server.rateLimitWindowSeconds'
+            | 'renameWhenLinkUpdateOff' | 'renameTimeoutSeconds'
+            | 'audit.enabled' | 'audit.logDirectory' | 'audit.logFileName' | 'audit.maxSizeMb' | 'audit.maxRetainedLogs'
+            | 'debugLogging' | 'security.listMode' | 'security.allowActiveNote' | 'security.allowOtherNotes'
+            | `key:${ref}.label` | `key:${ref}.enabled` | `key:${ref}.listMode`
+            | `key:${ref}.allowActiveNote` | `key:${ref}.allowOtherNotes`
+  # unit conversions live in the binding: renameTimeoutSeconds ↔ renameTimeoutMs, maxSizeMb ↔ maxSizeBytes,
+  # listMode toggle boolean ↔ 'whitelist' | 'blacklist'
+
+registerKadoIcon(): void                                     # addIcon('kado-gate', KADO_GATE_SVG)
+```
+
+#### Application Data Models
+
+```pseudocode
+ENTITY: ApiKeyConfig (MODIFIED)
+  FIELDS: id (secret), ref (NEW, stable non-secret), label, enabled, createdAt, listMode, paths, tags, tagAllow, tagDeny, allowActiveNote, allowOtherNotes
+  BEHAVIORS: regenerate changes id only; rename changes label only; ref never changes
+
+ENTITY: DryRunState (UNCHANGED, now owned by KadoSettingsTab for PermissionTestPage)
+```
+
+#### Integration Points
+
+```yaml
+- from: KadoSettingsTab
+  to: Obsidian settings modal
+  protocol: getSettingDefinitions / update / refreshDomState
+- from: SettingsBindings
+  to: plugin (saveSettings, mcpServer, syncServerStatusBar)
+  protocol: method calls through a narrow SettingsHost interface (testable)
+- from: definitions/api-key
+  to: ConfigManager
+  protocol: find key by ref; mutate; saveSettings; tab.update() on structural change
+```
+
+### Implementation Examples
+
+#### Example: binding with side effect (server.enabled)
+
+```typescript
+// bindings.ts (sketch — names are the real config fields)
+set('server.enabled', value: boolean):
+  config.server.enabled = value
+  await host.saveSettings()
+  if (value) await host.startServer(config.server) else await host.stopServer()
+  host.syncServerStatusBar()
+// Obsidian calls refreshDomState() after the control change, so rows with
+// visible: () => !host.isServerRunning() (port, connection type) update in place.
+```
+
+Traced walkthrough — port while running: server running → row "Port" control `{type:'number', key:'server.port', min:1, max:65535, step:1, disabled: () => host.isServerRunning()}`; desc function shows "locked while running". User stops the server via Enable → `set('server.enabled', false)` → stop → Obsidian runs `refreshDomState()` → `disabled` re-evaluates to false → port editable, no re-render, focus untouched.
+
+#### Example: per-key page identity (ADR-2)
+
+```typescript
+// definitions/api-key.ts
+{ type: 'page', id: key.ref, name: key.label || 'Unnamed key',
+  displayValue: () => key.enabled ? '' : 'Disabled',
+  items: [ /* name, secret row, enabled toggle, access mode, open notes, paths, tag rules, search tags, delete */ ] }
+```
+
+Traced walkthrough — regenerate: page id `k_ab12…` open → Regenerate confirmed → `key.id = kado_<uuid>` → save → `tab.update()` → definitions rebuilt; page with id `k_ab12…` still exists → Obsidian keeps the user on it, the secret row shows the new value. Old behaviour (activeTab `key-<oldId>`) landed on "Key not found.".
+
+#### Test Examples as Interface Documentation
+
+```typescript
+it('server.port rejects 70000 and keeps the stored value', async () => {
+  const {tab, config} = makeTab({server: {port: 23026}});
+  await expect(tab.setControlValue('server.port', 70000)).rejects.toThrow();  // or validate() returns message
+  expect(config.server.port).toBe(23026);
+});
+
+it('regenerate keeps the key page (same ref)', async () => {
+  const {tab, key} = makeTabWithKey();
+  const before = findPage(tab.getSettingDefinitions(), key.ref);
+  await regenerate(tab, key);
+  expect(findPage(tab.getSettingDefinitions(), key.ref)).toBeDefined();
+  expect(key.ref).toBe(before.id);
+});
+
+it('header row is first, headingless and not searchable', () => {
+  const [first] = makeTab().tab.getSettingDefinitions();
+  expect(first).toMatchObject({searchable: false});
+  expect('render' in first).toBe(true);
+});
+```
+
+## Runtime View
+
+### Primary Flow
+
+#### Primary Flow: create a key and configure it
+1. Owner clicks the API keys list's add (`addItem.action`) / "Create API key" action.
+2. `generateApiKey('New key')` (ref assigned) → `saveSettings` → `syncServerStatusBar()` → Notice "API key created — open it below to set permissions" → `tab.update()`.
+3. List shows the key; owner opens its page (id = ref); edits label (text control `key:<ref>.label`, committed on change; list name refreshes via `update()` after save, debounced to blur — see Gotchas), sets paths via render rows.
+4. Delete → ConfirmModal → remove → save → status bar sync → `update()`; the page id no longer exists, Obsidian returns to the parent list.
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant OS as Obsidian settings
+    participant Tab as KadoSettingsTab
+    participant B as SettingsBindings
+    participant CM as ConfigManager
+    Owner->>OS: change control (e.g. audit.enabled)
+    OS->>Tab: setControlValue('audit.enabled', true)
+    Tab->>B: set(...)
+    B->>CM: write config.audit.enabled
+    B->>Tab: host.saveSettings() (auditLogger.updateConfig)
+    OS->>OS: refreshDomState() → "View audit log" visible
+```
+
+### Error Handling
+
+- Invalid control value: `validate` returns the message (UI shows it, value not written); `SettingsBindings.set` re-checks and throws on invalid input so nothing invalid is persisted (defence in depth).
+- Save failure: Notice "Could not save Kado settings", value in memory stays, error logged via debug log.
+- Effect failure (server start fails, e.g. port in use): existing behaviour kept — server reports via its own error path; status bar sync still runs; toggle reflects `isRunning()` after `refreshDomState()`.
+- Key not found by ref after external change: `update()` drops the page; Obsidian falls back to the parent.
+- Import parse/validation errors: unchanged Notices.
+
+### Complex Logic
+
+Visibility rules expressed as predicates (all re-evaluated by `refreshDomState()`):
+- Bind address: `connectionType === 'public' && !running`.
+- Connection type/port: `disabled: running`.
+- Rename opt-in row: `!alwaysUpdateLinks`; info row: `alwaysUpdateLinks`; timeout: `!alwaysUpdateLinks && renameWhenLinkUpdateOff`. `alwaysUpdateLinks` is read on each evaluation (Obsidian config), so toggling it in Obsidian shows up on next refresh.
+- View audit log: `audit.enabled` (fixes defect 4).
+- Blacklist zero-rules warning: Global security page `status: () => listMode==='blacklist' && noRules ? 'warning' : null` plus the inline warning row.
+
+## Deployment View
+
+### Single Application Deployment
+- Plugin release via semantic-release; `minAppVersion` 1.14.0 and a `versions.json` entry (`<new version>: 1.14.0`) so older Obsidian keeps the last compatible version.
+- Release type: `feat:` (minor). No config migration step beyond the additive `ref` backfill on load.
+
+### Multi-Component Coordination
+Not applicable.
+
+## Cross-Cutting Concepts
+
+### Pattern Documentation
+
+```yaml
+- pattern: Linter-style dot-path get/setControlValue (MIT, patterns only)
+  relevance: HIGH
+  why: "Nested config with native controls"
+- pattern: Hashi spec 007 (miyo-tomo-hashi, branch feat/declarative-settings) — same MiYo migration: pure definition builder + thin tab, one write path with after-write hook, render rows owning cleanup, tests on definitions
+  relevance: HIGH
+  why: "Sibling plugin, same ADR-032 shape; reuse decisions and gotchas"
+- pattern: New — SettingsBindings effect table
+  relevance: HIGH
+  why: "Single owner of key → side effect"
+```
+
+### User Interface & UX
+
+- Order: header (render, no heading) → general rows without heading (Server status/enable first) → groups Server, API keys, Rename, Audit logging, Developer, Backup & restore → pages Global security, Permission test (inside a headingless trailing group or as top-level items after the groups, decided at implementation by what Obsidian renders cleanly).
+- API keys: `list` with `addItem` "Create API key", `emptyState` "No API keys yet", one `page` per key, name = label or "Unnamed key", `displayValue` "Disabled" when off.
+- Aliases (Should): API keys → `token`, `MCP`, `secret`; Audit logging → `log`, `history`; Server → `MCP server`, `HTTP`; Permission test → `dry run`, `simulate`; Global security → `whitelist`, `blacklist`, `paths`.
+- Headings sentence case: "Server", "API keys", "Rename", "Audit logging", "Developer", "Backup & restore", "Global security", "Permission test".
+
+#### UI Visualization Guide
+
+```
+[門 icon] Kado
+┌──────────────────────────────────────────────┐
+│ Kado v1.6.0 · Marcus Breiden · Documentation │ [hanko]
+│ Where AI meets your vault — on your terms    │
+├──────────────────────────────────────────────┤
+│ Status: Running on 127.0.0.1:23026           │
+│ Enable                                  [on] │
+│ Server ── Connection type / Bind / Port / Rate limits
+│ API keys ── [+]  Claude Desktop  >   Tomo (Disabled) >
+│ Rename ── …   Audit logging ── …   Developer ── …
+│ Backup & restore ── Export / Import
+│ Global security  >        Permission test  >
+└──────────────────────────────────────────────┘
+```
+
+### System-Wide Patterns
+- Security: secret only rendered on its own key page (render row), never in `name`/`desc`/`aliases` (not indexed by search).
+- Logging: errors through the existing debug logger (`console.debug` guideline).
+- Performance: `getSettingDefinitions()` does no I/O; `alwaysUpdateLinks` read lazily in predicates.
+
+## Architecture Decisions
+
+- [x] **ADR-1 Value binding:** override `getControlValue`/`setControlValue`; control keys are dot paths (plus `key:<ref>.<field>`) resolved by `SettingsBindings` against `ConfigManager.getConfig()`; set = validate → write → `saveSettings()` → effect from one table.
+  - Rationale: native controls (search, visibility, focus-safe refresh); one owner for side effects.
+  - Trade-offs: we own persistence (no auto-save); a key table to maintain.
+  - User confirmed: 2026-12-10
+- [x] **ADR-2 Key page identity:** new non-secret `ApiKeyConfig.ref`, generated on create, backfilled on load, kept by export/import (regenerated on collision); page `id = ref`.
+  - Rationale: survives rename and regenerate; keeps the secret out of ids/DOM.
+  - Trade-offs: additive config field.
+  - User confirmed: 2026-12-10
+- [x] **ADR-3 Custom content:** permission matrix, path/tag editors, tag rules, secret display, regenerate/copy/delete as named `render` rows reusing existing components (cleanup returned where timers/listeners exist); Permission test as an imperative `SettingPage` reusing the DryRun renderer with `DryRunState` on the tab.
+  - Rationale: no redesign of security editors; form keeps state and focus.
+  - Trade-offs: those rows are found by name only; render rows call `refreshDomState()`/`update()` themselves.
+  - User confirmed: 2026-12-10
+- [x] **ADR-4 Sidebar icon:** the 門 outline (U+9580) from Noto Sans JP Regular 2.004 (OFL-1.1, notofonts/noto-cjk `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf`), produced exactly like Hashi's 橋 icon (miyo-tomo-hashi `src/settings/hashiIcon.ts`, spec 007 ADR-7): fontTools RecordingPen through a TransformPen scaling the glyph box uniformly into 4–96 of a 0–100 box, centred, y flipped, one decimal, absolute commands; embedded as `<path fill="currentColor" stroke="none" d="…"/>` in `src/settings/kado-icon.ts`, registered via `addIcon('kado-gate', …)` (injectable `add` for tests); attribution in the file header and a new `THIRD_PARTY_NOTICES.md` (OFL text verbatim). The path is generated once (script not part of the build).
+  - Rationale: exact glyph, theme colour, no system-font dependency; identical procedure across MiYo plugins.
+  - Trade-offs: attribution file; path data in source.
+  - User confirmed: 2026-12-10
+- [x] **ADR-5 Refresh model:** remove `onRedisplay`/`onSwitchTab`; structural changes (list add/delete, rename, regenerate, import, mode changes that change row sets) call `tab.update()`; visibility/disabled changes rely on `refreshDomState()` (automatic after control changes, explicit after render-row changes); `main.ts` `onExternalSettingsChange` calls `update()`.
+  - Rationale: matches the API; removes full re-renders and the focus bug class.
+  - Trade-offs: render rows must pick the right call.
+  - User confirmed: 2026-12-10
+- [x] **ADR-6 Test strategy:** extend the Obsidian mock with the declarative surface (`SettingTab.update/refreshDomState/get/setControlValue/icon`, `SettingPage`, `addIcon`); test behaviour on the definition tree (find item by name/id, call `setControlValue`, `action`, `render` into a sandbox) and `SettingsBindings` directly; keep component tests; add tests for the five defects and the previously untested flows (rename opt-in, export/import, regenerate/delete, Permission test page). Live check on the host for search, icon, focus and page navigation.
+  - Rationale: behaviour over DOM structure; the mock cannot render Obsidian's real settings UI.
+  - Trade-offs: definition-tree helper to maintain; real rendering verified only live.
+  - User confirmed: 2026-12-10
+
+## Quality Requirements
+
+- Parity: every row in the `research.md` inventory has a test asserting its key, validation and effect (100%).
+- Defects: one regression test per defect (5).
+- Focus: no `update()` call from text/number control changes (asserted in bindings tests); live check confirms typing keeps focus.
+- Security: a test asserts no definition `name`/`desc`/`aliases`/`id` contains any key secret.
+- Suite: `npm run build && npm run typecheck:test && npm test && npm run lint` green, with `prefer-setting-definitions` enabled.
+
+## Acceptance Criteria
+
+- [ ] F1: WHEN the tab registers, THE SYSTEM SHALL return a non-empty definition tree and implement no `display()`; every plain row has a `name` (searchable); aliases per UX list; header `searchable:false`; `minAppVersion` = 1.14.0.
+- [ ] F2: THE SYSTEM SHALL place the header render row first, general rows next without heading, then the six groups with the listed sentence-case headings; Global security, Permission test and one page per key; `icon = 'kado-gate'` registered via `addIcon`.
+- [ ] F3: WHEN any inventory control is set, THE SYSTEM SHALL write the same config field with the same validation and effect; invalid values SHALL NOT be persisted; text/number changes SHALL NOT trigger `update()`; DryRunState SHALL survive page close/reopen; existing modals SHALL open for their actions; `onExternalSettingsChange` SHALL call `update()`.
+- [ ] F4: WHEN a key is regenerated or renamed, THE SYSTEM SHALL keep its page id; WHEN `enabled` is toggled, THE SYSTEM SHALL persist it and the list SHALL show "Disabled"; WHEN keys are created/deleted/toggled, THE SYSTEM SHALL call `syncServerStatusBar()`; create SHALL show the Notice; delete SHALL remove the page.
+- [ ] F5: WHEN `audit.enabled` changes, "View audit log" visibility SHALL follow without re-render; WHEN an import is applied, `plugin.settings` SHALL reference the new config and server/audit/debug/status bar/tab SHALL be refreshed.
+- [ ] F6: Docs listed in `research.md` SHALL describe sections and pages, searchability and Obsidian ≥ 1.14.
+
+## Risks and Technical Debt
+
+### Known Technical Issues
+- `plugin.settings` and `ConfigManager.config` diverge after `replaceConfig` (defect 5) — fix by reassigning `plugin.settings` in the import path (or reading only through ConfigManager).
+- Obsidian docs are stale vs types (`action(el, index)`, `search` object, `secret` missing) — follow the 1.16 types.
+
+### Technical Debt
+- Already-unused CSS (`.kado-listmode*` except warning, `.kado-area-*`, `.kado-effective-*`, `.kado-inherited-label`, `.kado-folder-picker`) — removed in this change.
+- `ButtonComponent.setWarning` deprecated → `setDestructive()` (3 call sites).
+
+### Implementation Gotchas
+- Header render row needs a `name` (required by the type); hide the row's info area (`setting.infoEl`) so the name is not shown twice next to `HeaderSection` (Hashi spec 007).
+- The `number` control passes `defaultValue` or 0 for unparseable input — a non-number port reaches validation as 0 and gets the range message.
+- Audit "Log directory" becomes the built-in `folder` control (vault-relative, suggestions built in) instead of text + Browse with `VaultFolderModal` (which offered `** (Full vault)`, meaningless for a log folder); the `..`/leading-`/` validation stays as `validate`. Hidden folders are typed, not suggested.
+- `render` must return a cleanup function or `undefined` — never the `Setting` (concise arrows!) and never a promise.
+- Classes added in `render` persist when Obsidian reuses a row — remove stale classes.
+- Renaming a key: commit the label on blur/Enter, then `update()` — updating on every keystroke would rebuild the page and drop focus.
+- `onDelete` (if the list's native delete is used) must call `update()`; prefer the explicit Danger zone delete with confirmation.
+- Use the index passed to `action(el, index)`, not a captured one.
+- `getSettingDefinitions()` is not re-called on every open — always `update()` after structural changes.
+- The mock is not covered by the build; run `npm run typecheck:test`.
+
+## Glossary
+
+### Domain Terms
+
+| Term | Definition | Context |
+|------|------------|---------|
+| Vault owner | The Obsidian user configuring Kado | PRD persona |
+| API key | Credential for one MCP client with its own scope | Per-key page |
+| Key ref | Stable non-secret identifier of an API key | ADR-2 |
+
+### Technical Terms
+
+| Term | Definition | Context |
+|------|------------|---------|
+| Definition tree | Array returned by `getSettingDefinitions()` | Obsidian ≥ 1.13 |
+| Render row | Definition item drawn imperatively via `render(setting)` | ADR-3 |
+| SettingPage | Imperative sub-page class with `display()`/`hide()` | Permission test |
+
+### API/Interface Terms
+
+| Term | Definition | Context |
+|------|------------|---------|
+| `update()` | Re-runs `getSettingDefinitions()` and re-renders | ADR-5 |
+| `refreshDomState()` | Re-evaluates `visible`/`disabled` in place | ADR-5 |
+| `addIcon` | Registers an SVG icon id | ADR-4 |

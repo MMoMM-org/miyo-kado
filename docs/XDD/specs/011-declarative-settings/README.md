@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-10 |
-| **Current Phase** | SDD |
+| **Current Phase** | PLAN |
 | **Decomposition tier** | {{DECOMPOSITION_TIER}} |
 | **Model tier** | {{MODEL_TIER}} |
 | **Last Updated** | 2026-12-10 |
@@ -15,7 +15,7 @@
 | Document | Status | Notes |
 |----------|--------|-------|
 | requirements.md | completed | Approved 2026-12-10 |
-| solution.md | pending |  |
+| solution.md | completed | ADR-1..6 confirmed 2026-12-10 |
 | plan/ | pending |  |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
@@ -35,6 +35,9 @@
 | 2026-12-10 | Drop the jump to a new key's page after Create | No navigation API in Obsidian; a Notice points the user to the key in the list |
 | 2026-12-10 | trashFile boolean result handled separately | Issue #161; out of scope |
 | 2026-12-10 | PRD approved | 6 must-have features (search, layout/brand, parity, key fixes, immediate state, docs) |
+| 2026-12-10 | ADR-1..6 confirmed | Dot-path bindings + effect table; non-secret key ref as page id; render rows + imperative Permission test page; 門 outline from Noto Sans JP (OFL) as in Hashi; update()/refreshDomState refresh model; tests on the definition tree |
+| 2026-12-10 | Audit log directory uses the built-in folder control | Replaces text + Browse (VaultFolderModal offered "** (Full vault)"); validation kept |
+| 2026-12-10 | Hashi spec 007 adopted as reference | miyo-tomo-hashi branch feat/declarative-settings did the same migration (ADR-032) |
 
 ## Context
 
