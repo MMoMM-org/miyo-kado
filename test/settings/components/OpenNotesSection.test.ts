@@ -27,11 +27,9 @@ function makeCallbacks() {
 
 /** Returns the descEl text for a Setting identified by its data-setting-name. */
 function getSettingDesc(container: HTMLElement, name: string): string {
-	// settingEl has [data-setting-name]; descEl is the second div child (after nameEl)
-	const settingEl = container.querySelector(`[data-setting-name="${name}"]`);
-	const divChildren = Array.from(settingEl?.children ?? []).filter((el) => el.tagName === 'DIV');
-	// divChildren[0] = nameEl, divChildren[1] = descEl
-	return divChildren[1]?.textContent ?? '';
+	// settingEl has [data-setting-name]; the mock's descEl carries Obsidian's description class
+	const descEl = container.querySelector(`[data-setting-name="${name}"] .setting-item-description`);
+	return descEl?.textContent ?? '';
 }
 
 /** Returns the toggle element (role="switch") for a Setting. */
