@@ -21,29 +21,35 @@ import {createDefaultPermissions, type ApiKeyConfig, type DataTypePermissions} f
 import {flush, makeContext, type ContextFixture} from './context-fixture';
 
 const {folderPickers, tagPickers} = vi.hoisted(() => ({
-	folderPickers: [] as Array<{restrictToPrefixes: string[] | undefined}>,
-	tagPickers: [] as Array<{availableTags: string[] | undefined}>,
+	folderPickers: [] as Array<{restrictToPrefixes: string[] | undefined; onSelect: (path: string) => void; opened: boolean}>,
+	tagPickers: [] as Array<{availableTags: string[] | undefined; onSelect: (tag: string) => void; opened: boolean}>,
 }));
 
 vi.mock('../../../src/settings/components/VaultFolderModal', () => ({
 	VaultFolderModal: class {
 		restrictToPrefixes: string[] | undefined;
-		constructor(_app: unknown, _onSelect: unknown, restrictToPrefixes?: string[]) {
+		onSelect: (path: string) => void;
+		opened = false;
+		constructor(_app: unknown, onSelect: (path: string) => void, restrictToPrefixes?: string[]) {
 			this.restrictToPrefixes = restrictToPrefixes;
+			this.onSelect = onSelect;
 			folderPickers.push(this);
 		}
-		open(): void { /* captured only */ }
+		open(): void { this.opened = true; }
 	},
 }));
 
 vi.mock('../../../src/settings/components/TagPickerModal', () => ({
 	TagPickerModal: class {
 		availableTags: string[] | undefined;
-		constructor(_app: unknown, _onSelect: unknown, availableTags?: string[]) {
+		onSelect: (tag: string) => void;
+		opened = false;
+		constructor(_app: unknown, onSelect: (tag: string) => void, availableTags?: string[]) {
 			this.availableTags = availableTags;
+			this.onSelect = onSelect;
 			tagPickers.push(this);
 		}
-		open(): void { /* captured only */ }
+		open(): void { this.opened = true; }
 	},
 }));
 
@@ -263,5 +269,130 @@ describe('scope lists — stale rows', () => {
 		expect(key().tags).toEqual(['c']);
 		expect(Object.keys(key().tags)).toEqual(['0']);
 		expect(fx.calls).toEqual([]);
+	});
+});
+
+describe('scope lists — pick-only scope (per-key parity with the old key tab)', () => {
+	let folders: string[];
+	let tags: string[];
+
+	beforeEach(() => {
+		folders = ['Notes'];
+		tags = ['meeting', 'project'];
+		scope = {...keyScope(), folderPrefixes: () => folders, availableTags: () => tags, pickOnly: true};
+	});
+
+	function addPath(): void {
+		pathsList(fx.ctx, scope).addItem?.action(document.createElement('button'));
+	}
+
+	function addSearchTag(): void {
+		searchTagsList(fx.ctx, scope).addItem?.action(document.createElement('button'));
+	}
+
+	it('shows the path read-only: no text input and no browse button', () => {
+		const {containerEl} = renderRow(row(`${PREFIX}path-0`));
+		expect(containerEl.querySelector('input.kado-path-input')).toBeNull();
+		expect(containerEl.querySelector('.kado-path-input')?.textContent).toBe('Notes/a');
+		expect(containerEl.querySelector('.kado-browse-btn')).toBeNull();
+		expect(containerEl.querySelector('.kado-path-matrix')).not.toBeNull();
+	});
+
+	it('still removes a read-only path entry', async () => {
+		const {containerEl} = renderRow(row(`${PREFIX}path-0`));
+		click(containerEl.querySelector('.kado-remove-btn')!);
+		await flush();
+		expect(key().paths).toEqual([]);
+		expect(fx.calls).toEqual(['saveSettings', 'update']);
+	});
+
+	it('"Add path" opens the restricted folder picker first and adds nothing until a pick', () => {
+		addPath();
+		expect(folderPickers).toHaveLength(1);
+		expect(folderPickers[0]?.opened).toBe(true);
+		expect(folderPickers[0]?.restrictToPrefixes).toEqual(['Notes']);
+		expect(key().paths).toHaveLength(1);
+		expect(fx.calls).toEqual([]);
+	});
+
+	it('adds the picked folder with default permissions, saves and rebuilds', async () => {
+		addPath();
+		folderPickers[0]?.onSelect('Notes/b');
+		await flush();
+		expect(key().paths.map(p => p.path)).toEqual(['Notes/a', 'Notes/b']);
+		expect(key().paths[1]?.permissions).toEqual(createDefaultPermissions());
+		expect(fx.calls).toEqual(['saveSettings', 'update']);
+	});
+
+	it('blocks a duplicate path with a Notice', async () => {
+		addPath();
+		folderPickers[0]?.onSelect('Notes/a');
+		await flush();
+		expect(key().paths).toHaveLength(1);
+		expect(fx.notices).toEqual(["Path 'Notes/a' is already in this list."]);
+		expect(fx.calls).toEqual(['notice']);
+	});
+
+	it('shows a Notice and opens no picker when the scope offers no folders', () => {
+		folders = [];
+		addPath();
+		expect(folderPickers).toHaveLength(0);
+		expect(fx.notices).toEqual(['No global paths defined in global security. Add paths there first.']);
+	});
+
+	it('"Add search tag" opens the tag picker limited to the scope tags and adds the pick', async () => {
+		addSearchTag();
+		expect(tagPickers.map(p => [p.opened, p.availableTags])).toEqual([[true, ['meeting', 'project']]]);
+		expect(key().tags).toEqual(['meeting']);
+		tagPickers[0]?.onSelect('project');
+		await flush();
+		expect(key().tags).toEqual(['meeting', 'project']);
+		expect(fx.calls).toEqual(['saveSettings', 'update']);
+	});
+
+	it('blocks a duplicate search tag with a Notice', async () => {
+		addSearchTag();
+		tagPickers[0]?.onSelect('meeting');
+		await flush();
+		expect(key().tags).toEqual(['meeting']);
+		expect(fx.notices).toEqual(["Tag '#meeting' is already in this list."]);
+	});
+
+	it('shows a Notice and opens no picker when the scope offers no tags', () => {
+		tags = [];
+		addSearchTag();
+		expect(tagPickers).toHaveLength(0);
+		expect(fx.notices).toEqual(['No tags defined in global security. Add tags there first.']);
+	});
+
+	it('picks into the target that is live at pick time', async () => {
+		addPath();
+		const next = replaceKey({});
+		folderPickers[0]?.onSelect('Notes/c');
+		await flush();
+		expect(next.paths.map(p => p.path)).toEqual(['Notes/c']);
+	});
+});
+
+describe('scope lists — default (global) scope keeps free entry', () => {
+	beforeEach(() => {
+		scope = {read: () => fx.host.config.security, idPrefix: '', aliases: []};
+		fx.host.config.security.paths = [{path: 'Inbox', permissions: createDefaultPermissions()}];
+	});
+
+	it('keeps the editable path input and browse button', () => {
+		const {containerEl} = renderRow(row('path-0'));
+		expect(containerEl.querySelector('input.kado-path-input')).not.toBeNull();
+		expect(containerEl.querySelector('.kado-browse-btn')).not.toBeNull();
+	});
+
+	it('"Add path" and "Add search tag" add an empty entry without a picker', async () => {
+		pathsList(fx.ctx, scope).addItem?.action(document.createElement('button'));
+		searchTagsList(fx.ctx, scope).addItem?.action(document.createElement('button'));
+		await flush();
+		expect(folderPickers).toHaveLength(0);
+		expect(tagPickers).toHaveLength(0);
+		expect(fx.host.config.security.paths).toHaveLength(2);
+		expect(fx.host.config.security.tags).toEqual(['']);
 	});
 });

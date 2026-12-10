@@ -12,7 +12,8 @@
  * render rows or actions. The import action swaps the whole config through
  * `ctx.replaceConfig`, which fixes defect 5 (stale `plugin.settings`).
  *
- * The API keys group is a slot: T2.3's builder supplies the list.
+ * The API keys group is a slot filled by definitions/api-key.ts
+ * (buildApiKeysList), so this file does not depend on the key pages.
  */
 
 import type {
@@ -39,7 +40,7 @@ export const API_KEYS_HEADING = 'API keys';
 export const KEYS_REQUIRING_UPDATE: ReadonlySet<BindingKey> = new Set<BindingKey>(['server.enabled']);
 
 export interface GeneralSlots {
-	/** The API keys list, built by definitions/api-key.ts (T2.3). */
+	/** The API keys list, built by definitions/api-key.ts (buildApiKeysList). */
 	apiKeys: SettingDefinitionList<BindingKey>;
 }
 
@@ -48,11 +49,6 @@ const AUDIT_LOG_FAILED = 'Could not open the audit log';
 const AUDIT_ALIASES = ['log', 'history'];
 const RENAME_DOCS_URL = 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/api-reference.md#tool-kado-rename';
 const DEBUG_DOCS_URL = 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/debug-logging.md';
-
-/** Placeholder for the API keys slot until T2.3's list builder exists. */
-export function apiKeysPlaceholder(): SettingDefinitionList<BindingKey> {
-	return {type: 'list', heading: API_KEYS_HEADING, emptyState: 'No API keys yet', items: []};
-}
 
 export function buildGeneralDefinitions(ctx: DefinitionContext, slots: GeneralSlots): Item[] {
 	return [

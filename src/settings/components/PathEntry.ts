@@ -2,6 +2,8 @@
  * PathEntry — renders a path row with browse button and permission matrix.
  *
  * Layout: [-remove] [path input] [browse] [4×4 permission matrix]
+ * With `readOnlyPath` the path is a plain label and there is no browse button
+ * (an API key's path is picked within the global scope, never typed).
  */
 
 import {Notice, type App} from 'obsidian';
@@ -24,6 +26,8 @@ export interface PathEntryOptions {
 	restrictToPrefixes?: string[];
 	/** List mode the permission matrix displays; default whitelist. */
 	listMode?: ListMode;
+	/** Show the path as a label without input or browse button; default false. */
+	readOnlyPath?: boolean;
 	/** Called when path or permissions change. */
 	onChange: () => void;
 	/** Called when remove button is clicked. */
@@ -41,6 +45,24 @@ export function renderPathEntry(
 	const removeBtn = row.createEl('button', {cls: 'kado-remove-btn', text: '\u2212', attr: {'aria-label': 'Remove path'}});
 	removeBtn.addEventListener('click', options.onRemove);
 
+	if (options.readOnlyPath) {
+		row.createSpan({cls: 'kado-path-input', text: rule.path || '(empty path)'});
+	} else {
+		renderPathEditor(row, rule, options);
+	}
+
+	// Permission matrix
+	const matrixContainer = row.createDiv({cls: 'kado-path-matrix'});
+	const matrixOptions: PermissionMatrixOptions = {
+		maxPermissions: options.maxPermissions,
+		listMode: options.listMode,
+		onChange: options.onChange,
+	};
+	renderPermissionMatrix(matrixContainer, rule.permissions, matrixOptions);
+}
+
+/** The editable path input with its validation, plus the folder browse button. */
+function renderPathEditor(row: HTMLElement, rule: PathRule, options: PathEntryOptions): void {
 	// Path input
 	const pathInput = row.createEl('input', {
 		type: 'text',
@@ -89,13 +111,4 @@ export function renderPathEntry(
 			options.onChange();
 		}, options.restrictToPrefixes).open();
 	});
-
-	// Permission matrix
-	const matrixContainer = row.createDiv({cls: 'kado-path-matrix'});
-	const matrixOptions: PermissionMatrixOptions = {
-		maxPermissions: options.maxPermissions,
-		listMode: options.listMode,
-		onChange: options.onChange,
-	};
-	renderPermissionMatrix(matrixContainer, rule.permissions, matrixOptions);
 }

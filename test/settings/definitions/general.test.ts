@@ -17,9 +17,9 @@ import {Notice, TFile} from '../../__mocks__/obsidian';
 import {
 	API_KEYS_HEADING,
 	KEYS_REQUIRING_UPDATE,
-	apiKeysPlaceholder,
 	buildGeneralDefinitions,
 } from '../../../src/settings/definitions/general';
+import {buildApiKeysList} from '../../../src/settings/definitions/api-key';
 import {RenameRiskModal} from '../../../src/settings/components/RenameRiskModal';
 import {findGroupByHeading, getByName, isGroup, isRender, renderRow, walkItems} from '../definition-tree';
 import {flush, makeContext, type ContextFixture} from './context-fixture';
@@ -33,7 +33,7 @@ let fx: ContextFixture;
 let items: SettingDefinitionItem[];
 
 function build(): SettingDefinitionItem[] {
-	return buildGeneralDefinitions(fx.ctx, {apiKeys: apiKeysPlaceholder()}) as SettingDefinitionItem[];
+	return buildGeneralDefinitions(fx.ctx, {apiKeys: buildApiKeysList(fx.ctx)}) as SettingDefinitionItem[];
 }
 
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe('order and headings', () => {
 	});
 
 	it('places the API keys slot it was given, untouched', () => {
-		const list = apiKeysPlaceholder();
+		const list = buildApiKeysList(fx.ctx);
 		const built = buildGeneralDefinitions(fx.ctx, {apiKeys: list}) as SettingDefinitionItem[];
 		expect(built).toContain(list);
 		expect(list.heading).toBe(API_KEYS_HEADING);

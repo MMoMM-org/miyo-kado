@@ -5,7 +5,7 @@
  * global security scope. Replaces the old area-assignment model.
  */
 
-import {Modal, Notice, Setting} from 'obsidian';
+import {Notice, Setting} from 'obsidian';
 import type KadoPlugin from '../../main';
 import type {ApiKeyConfig, DataTypePermissions, KadoConfig, ListMode, PathPermission} from '../../types/canonical';
 import {createDefaultPermissions} from '../../types/canonical';
@@ -16,6 +16,7 @@ import {renderTagEntry} from '../components/TagEntry';
 import {renderTagRulesSection} from '../components/TagRulesSection';
 import {renderOpenNotesSection} from '../components/OpenNotesSection';
 import {VaultFolderModal} from '../components/VaultFolderModal';
+import {ConfirmModal} from '../components/ConfirmModal';
 
 export function renderApiKeyTab(
 	containerEl: HTMLElement,
@@ -293,41 +294,4 @@ function renderDangerZone(
 					},
 				).open();
 			}));
-}
-
-/** Simple confirmation modal with default = Cancel. */
-export class ConfirmModal extends Modal {
-	private readonly title: string;
-	private readonly message: string;
-	private readonly onConfirm: () => Promise<void>;
-
-	constructor(app: InstanceType<typeof Modal>['app'], title: string, message: string, onConfirm: () => Promise<void>) {
-		super(app);
-		this.title = title;
-		this.message = message;
-		this.onConfirm = onConfirm;
-	}
-
-	onOpen(): void {
-		const {contentEl} = this;
-		contentEl.empty();
-		contentEl.createEl('h3', {text: this.title, attr: {id: 'kado-confirm-title'}});
-		contentEl.closest('[role="dialog"]')?.setAttribute('aria-labelledby', 'kado-confirm-title');
-		contentEl.createEl('p', {text: this.message});
-
-		const btnRow = contentEl.createDiv({cls: 'kado-confirm-buttons'});
-
-		// Cancel is first (default focus)
-		const cancelBtn = btnRow.createEl('button', {text: 'Cancel'});
-		cancelBtn.addEventListener('click', () => this.close());
-
-		const confirmBtn = btnRow.createEl('button', {text: 'Confirm', cls: 'mod-warning'});
-		confirmBtn.addEventListener('click', () => {
-			this.close();
-			void this.onConfirm();
-		});
-
-		// Focus cancel button (default = No)
-		cancelBtn.focus();
-	}
 }

@@ -487,13 +487,15 @@ class ToggleComponent {
 /**
  * ButtonComponent — exposes `buttonEl` so tests can dispatch real clicks.
  */
-class ButtonComponent {
+export class ButtonComponent {
 	buttonEl: HTMLButtonElement;
 	_onClick?: () => void;
 
-	constructor() {
+	/** Like Obsidian, appends the button to `containerEl` when one is given. */
+	constructor(containerEl?: HTMLElement) {
 		this.buttonEl = document.createElement('button');
 		this.buttonEl.addEventListener('click', () => this._onClick?.());
+		containerEl?.appendChild(this.buttonEl);
 	}
 
 	setButtonText = vi.fn((text: string) => {

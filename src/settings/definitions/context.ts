@@ -10,7 +10,7 @@
 
 import type {App, PluginManifest, Setting} from 'obsidian';
 import type {SettingsBindings, SettingsHost} from '../bindings';
-import type {KadoConfig} from '../../types/canonical';
+import type {ApiKeyConfig, KadoConfig} from '../../types/canonical';
 
 /** Browser file I/O for backup & restore; injectable so tests need no real download or picker. */
 export interface JsonFileIo {
@@ -33,6 +33,11 @@ export interface DefinitionContext {
 	 * AND `plugin.settings` reassignment (defect 5). Does not save.
 	 */
 	replaceConfig(config: KadoConfig): void;
+	/**
+	 * Adds a new API key to the live config (ConfigManager.generateApiKey: new
+	 * secret, unique ref) and returns it. Does not save.
+	 */
+	createApiKey(label: string): ApiKeyConfig;
 	/** Obsidian's "Automatically update internal links"; read on every evaluation. */
 	alwaysUpdateLinks(): boolean;
 	/** Rebuilds the definition tree (structural changes). */

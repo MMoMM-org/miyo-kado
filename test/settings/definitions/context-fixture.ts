@@ -2,13 +2,15 @@
  * Test fixture for the declarative settings builders (spec 011, Phase 2):
  * a DefinitionContext wired to a recording fake SettingsHost and the real
  * SettingsBindings, so builder tests can drive rows and assert the exact
- * effects (saves, server start/stop, status bar sync, update, notices) in order.
+ * effects (saves, server start/stop, status bar sync, key creation, update,
+ * notices) in order.
  */
 
 import {vi} from 'vitest';
 import type {App, PluginManifest} from 'obsidian';
 import {App as MockApp} from '../../__mocks__/obsidian';
 import {SettingsBindings, type SettingsHost} from '../../../src/settings/bindings';
+import {ConfigManager} from '../../../src/core/config-manager';
 import type {DefinitionContext, JsonFileIo} from '../../../src/settings/definitions/context';
 import type {KadoConfig, ServerConfig} from '../../../src/types/canonical';
 import {defaultConfig} from '../helpers';
@@ -95,6 +97,13 @@ export function makeContext(): ContextFixture {
 			calls.push('replaceConfig');
 			host.config = config;
 		}),
+		createApiKey: (label: string) => {
+			calls.push('createApiKey');
+			// The real ConfigManager path, on the fixture's live config.
+			const manager = new ConfigManager(async () => null, async () => {});
+			manager.replaceConfig(host.config);
+			return manager.generateApiKey(label);
+		},
 		alwaysUpdateLinks: () => state.alwaysUpdateLinks,
 		update: vi.fn(() => { calls.push('update'); }),
 		refreshDomState: vi.fn(() => { calls.push('refreshDomState'); }),

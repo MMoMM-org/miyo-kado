@@ -8,7 +8,8 @@
  */
 
 import {describe, it, expect, vi, beforeEach} from 'vitest';
-import {ConfirmModal, renderApiKeyTab} from '../../../src/settings/tabs/ApiKeyTab';
+import {renderApiKeyTab} from '../../../src/settings/tabs/ApiKeyTab';
+import {ConfirmModal} from '../../../src/settings/components/ConfirmModal';
 import type KadoPlugin from '../../../src/main';
 import {renderSandbox, defaultConfig, makeApiKey, click} from '../helpers';
 import {App} from '../../__mocks__/obsidian';

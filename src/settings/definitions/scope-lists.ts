@@ -9,6 +9,11 @@
  * have replaced the arrays since the row was drawn) and ignores a row whose
  * entry no longer exists, so a stale row never writes a sparse index. Adding
  * or removing an entry saves and rebuilds the tree; editing one only saves.
+ *
+ * A pick-only scope (every API key) keeps the old key tab's rules: a path is
+ * shown read-only, "Add path" / "Add search tag" open the restricted picker
+ * first and add only what was picked, duplicates are refused with a Notice,
+ * and a picker with nothing to offer is replaced by a Notice.
  */
 
 import type {SettingDefinitionList, SettingDefinitionRender, SettingGroupItem} from 'obsidian';
@@ -23,6 +28,8 @@ import {hosted, persist, type DefinitionContext} from './context';
 import {renderPathEntry, type PathRule} from '../components/PathEntry';
 import {renderTagEntry} from '../components/TagEntry';
 import {renderTagRulesSection, type TagRuleLists} from '../components/TagRulesSection';
+import {TagPickerModal} from '../components/TagPickerModal';
+import {VaultFolderModal} from '../components/VaultFolderModal';
 
 /** The lists a scope edits: SecurityConfig or ApiKeyConfig. */
 export interface ScopeTarget extends TagRuleLists {
@@ -45,8 +52,16 @@ export interface ListScope {
 	folderPrefixes?(): string[];
 	/** Tags the search tag picker may offer; omitted → all vault tags. */
 	availableTags?(): string[];
+	/**
+	 * Entries are picked, never typed: read-only paths, add opens the picker
+	 * first, duplicates refused, Notice when the picker has nothing to offer.
+	 * Omitted → free entry (global scope).
+	 */
+	pickOnly?: boolean;
 }
 
+const NO_PATHS = 'No global paths defined in global security. Add paths there first.';
+const NO_TAGS = 'No tags defined in global security. Add tags there first.';
 const SEARCH_TAGS_DESC = 'Tags that search may filter by. They do not restrict which notes are accessible — use tag rules for that. Allowed tags from the tag rules are included automatically.';
 
 /** Runs `edit` on the list only while `index` is still inside it, then saves. */
@@ -65,13 +80,30 @@ export function pathsList(ctx: DefinitionContext, scope: ListScope): SettingDefi
 		emptyState: 'No paths yet',
 		addItem: {
 			name: 'Add path',
-			action: () => {
-				scope.read().paths.push({path: '', permissions: createDefaultPermissions()});
-				void persist(ctx, true);
-			},
+			action: () => (scope.pickOnly ? pickPath(ctx, scope) : addPath(ctx, scope, '')),
 		},
 		items: scope.read().paths.map((_, index) => pathRow(ctx, scope, index)),
 	};
+}
+
+/** Adds `path` with default permissions; a pick-only scope refuses a duplicate. */
+function addPath(ctx: DefinitionContext, scope: ListScope, path: string): void {
+	const paths = scope.read().paths;
+	if (scope.pickOnly && paths.some(p => p.path === path)) {
+		ctx.notice(`Path '${path}' is already in this list.`);
+		return;
+	}
+	paths.push({path, permissions: createDefaultPermissions()});
+	void persist(ctx, true);
+}
+
+function pickPath(ctx: DefinitionContext, scope: ListScope): void {
+	const prefixes = scope.folderPrefixes?.();
+	if (prefixes?.length === 0) {
+		ctx.notice(NO_PATHS);
+		return;
+	}
+	new VaultFolderModal(ctx.app, path => addPath(ctx, scope, path), prefixes).open();
 }
 
 function pathRow(ctx: DefinitionContext, scope: ListScope, index: number): SettingGroupItem<BindingKey> {
@@ -93,6 +125,7 @@ function drawPathEntry(ctx: DefinitionContext, scope: ListScope, index: number, 
 		maxPermissions: scope.maxPermissionsFor?.(stored.path),
 		restrictToPrefixes: scope.folderPrefixes?.(),
 		listMode: scope.listMode?.(),
+		readOnlyPath: scope.pickOnly,
 		onChange: () => editAt(ctx, scope.read().paths, index, false, (paths) => {
 			const entry = paths[index];
 			if (!entry) return;
@@ -137,16 +170,33 @@ export function searchTagsList(ctx: DefinitionContext, scope: ListScope): Settin
 		heading: 'Search tags',
 		addItem: {
 			name: 'Add search tag',
-			action: () => {
-				scope.read().tags.push('');
-				void persist(ctx, true);
-			},
+			action: () => (scope.pickOnly ? pickSearchTag(ctx, scope) : addSearchTag(ctx, scope, '')),
 		},
 		items: [
 			{id: `${scope.idPrefix}search-tags-about`, name: 'About search tags', desc: SEARCH_TAGS_DESC, aliases},
 			...scope.read().tags.map((_, index) => searchTagRow(ctx, scope, index)),
 		],
 	};
+}
+
+/** Adds `tag`; a pick-only scope refuses a duplicate. */
+function addSearchTag(ctx: DefinitionContext, scope: ListScope, tag: string): void {
+	const tags = scope.read().tags;
+	if (scope.pickOnly && tags.includes(tag)) {
+		ctx.notice(`Tag '#${tag}' is already in this list.`);
+		return;
+	}
+	tags.push(tag);
+	void persist(ctx, true);
+}
+
+function pickSearchTag(ctx: DefinitionContext, scope: ListScope): void {
+	const available = scope.availableTags?.();
+	if (available?.length === 0) {
+		ctx.notice(NO_TAGS);
+		return;
+	}
+	new TagPickerModal(ctx.app, tag => addSearchTag(ctx, scope, tag), available).open();
 }
 
 function searchTagRow(ctx: DefinitionContext, scope: ListScope, index: number): SettingGroupItem<BindingKey> {

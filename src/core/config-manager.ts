@@ -18,6 +18,11 @@ import {normalizeConfig} from './config-normalize';
 import {generateKeyRef} from './key-ref';
 import {kadoLog} from './logger';
 
+/** A fresh bearer secret: `kado_` + UUID (ADR-6). Used on create and regenerate. */
+export function generateKeySecret(): string {
+	return `kado_${crypto.randomUUID()}`;
+}
+
 /** Manages the KadoConfig lifecycle: load from storage, merge defaults, save, and key management. */
 export class ConfigManager {
 	private config: KadoConfig;
@@ -61,7 +66,7 @@ export class ConfigManager {
 	generateApiKey(label: string): ApiKeyConfig {
 		const takenRefs = new Set(this.config.apiKeys.map((k) => k.ref));
 		const key = createDefaultApiKeyConfig({
-			id: `kado_${crypto.randomUUID()}`,
+			id: generateKeySecret(),
 			ref: generateKeyRef(takenRefs),
 			label,
 			createdAt: Date.now(),
