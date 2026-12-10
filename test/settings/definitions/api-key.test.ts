@@ -478,6 +478,21 @@ describe('key page — Delete', () => {
 		expect(fx.host.config.apiKeys.map(k => k.ref)).toEqual([REF_B]);
 	});
 
+	it('does nothing (no save, sync or rebuild) when the key was removed while the page was open', async () => {
+		const spy = vi.spyOn(fx.host, 'saveSettings');
+		await confirmVia('Delete API key', 'Delete key', 'Confirm', () => {
+			fx.host.config.apiKeys = fx.host.config.apiKeys.filter(k => k.ref !== REF_A);
+		});
+		expect(spy).not.toHaveBeenCalled();
+		expect(fx.calls).toEqual([]);
+		expect(fx.notices).toEqual([]);
+	});
+
+	it('styles the Delete key button as destructive', () => {
+		const {containerEl} = renderRow(renderByName('Delete API key'));
+		expect(buttonIn(containerEl, 'Delete key').classList.contains('mod-destructive')).toBe(true);
+	});
+
 	it('cancelling keeps the key', async () => {
 		await confirmVia('Delete API key', 'Delete key', 'Cancel');
 		expect(fx.host.config.apiKeys).toHaveLength(2);

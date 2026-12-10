@@ -333,8 +333,12 @@ function dangerZone(ctx: DefinitionContext, ref: string): Item {
 	};
 }
 
-/** Removes the key; the page id disappears, so Obsidian returns to the list. */
+/**
+ * Removes the key; the page id disappears, so Obsidian returns to the list.
+ * A key already removed meanwhile needs no save, status bar sync or rebuild.
+ */
 async function deleteKey(ctx: DefinitionContext, ref: string): Promise<void> {
+	if (!liveKey(ctx, ref)) return;
 	const config = ctx.host.getConfig();
 	const before = config.apiKeys;
 	config.apiKeys = before.filter(k => k.ref !== ref);
