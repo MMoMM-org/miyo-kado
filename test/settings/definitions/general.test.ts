@@ -21,10 +21,7 @@ import {
 	buildGeneralDefinitions,
 } from '../../../src/settings/definitions/general';
 import {RenameRiskModal} from '../../../src/settings/components/RenameRiskModal';
-import {ImportConfigModal} from '../../../src/settings/components/ImportConfigModal';
-import {exportConfig} from '../../../src/core/config-portability';
 import {findGroupByHeading, getByName, isGroup, isRender, renderRow, walkItems} from '../definition-tree';
-import {defaultConfig} from '../helpers';
 import {flush, makeContext, type ContextFixture} from './context-fixture';
 
 type AnyControl = SettingControl & {
@@ -101,6 +98,11 @@ describe('order and headings', () => {
 		for (const group of walkItems(items).filter(isGroup)) {
 			expect(group.heading ?? '').not.toMatch(/settings|General|Kado/i);
 		}
+	});
+
+	it('composes the Backup & restore group from backup.ts', () => {
+		expect((findGroupByHeading(items, 'Backup & restore')?.items ?? []).map(i => (i as {name: string}).name))
+			.toEqual(['Export configuration', 'Import configuration']);
 	});
 
 	it('places the API keys slot it was given, untouched', () => {
@@ -335,6 +337,21 @@ describe('Audit logging group', () => {
 		expect(fx.app.workspace.openLinkText).not.toHaveBeenCalled();
 	});
 
+	it('View audit log shows a dedicated Notice when opening rejects, without an unhandled rejection', async () => {
+		const unhandled = vi.fn();
+		process.on('unhandledRejection', unhandled);
+		const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+		vi.mocked(fx.app.vault.getFileByPath).mockReturnValue(new TFile());
+		vi.mocked(fx.app.workspace.openLinkText).mockRejectedValue(new Error('boom'));
+		actionOf('View audit log').action(document.createElement('div'), 0);
+		await flush();
+		await new Promise(resolve => setTimeout(resolve, 0));
+		process.off('unhandledRejection', unhandled);
+		expect(fx.notices).toEqual(['Could not open the audit log']);
+		expect(debug).toHaveBeenCalled();
+		expect(unhandled).not.toHaveBeenCalled();
+	});
+
 	it('every audit row carries the audit aliases', () => {
 		for (const row of findGroupByHeading(items, 'Audit logging')?.items ?? []) {
 			expect((row as SettingDefinitionBase).aliases).toEqual(expect.arrayContaining(['log', 'history']));
@@ -347,115 +364,5 @@ describe('Developer group', () => {
 		expect(controlOf('Debug logging')).toMatchObject({type: 'toggle', key: 'debugLogging'});
 		const desc = (getByName(items, 'Debug logging') as SettingDefinitionBase).desc as DocumentFragment;
 		expect(desc.querySelector('a')?.getAttribute('href')).toContain('debug-logging.md');
-	});
-});
-
-describe('Backup & restore — export', () => {
-	it('downloads the config envelope and warns about secrets', () => {
-		actionOf('Export configuration').action(document.createElement('div'), 0);
-		expect(fx.files.downloads).toHaveLength(1);
-		const {filename, contents} = fx.files.downloads[0] as {filename: string; contents: string};
-		expect(filename).toBe('kado-config.json');
-		expect(JSON.parse(contents)).toMatchObject({format: 'kado-config', config: {server: {port: 23026}}});
-		expect(fx.notices).toEqual(['Configuration exported — the file contains secret keys, keep it safe']);
-	});
-});
-
-describe('Backup & restore — import', () => {
-	function importFile(mutate: (c: ReturnType<typeof defaultConfig>) => void): string {
-		const incoming = defaultConfig();
-		mutate(incoming);
-		return JSON.stringify(exportConfig(incoming, 1_700_000_000_000));
-	}
-
-	function runImport() {
-		const onOpen = vi.spyOn(ImportConfigModal.prototype, 'onOpen');
-		actionOf('Import configuration').action(document.createElement('div'), 0);
-		const modal = onOpen.mock.contexts[0] as ImportConfigModal | undefined;
-		const button = (text: string) => Array.from(modal?.contentEl.querySelectorAll('button') ?? [])
-			.find(b => b.textContent === text) as HTMLButtonElement;
-		return {onOpen, modal, button};
-	}
-
-	it('applies the import in order: replace → save → restart → status bar → update → Notice', async () => {
-		fx.host.running = true;
-		fx.files.nextPick = importFile(c => { c.server.port = 24000; c.server.enabled = true; });
-		const before = fx.host.config;
-		const {button} = runImport();
-		button('Import selected').click();
-		await flush();
-		expect(fx.calls).toEqual([
-			'pickJsonFile', 'replaceConfig', 'saveSettings', 'stopServer', 'startServer',
-			'syncServerStatusBar', 'update', 'notice',
-		]);
-		// Defect 5: the context now holds the merged config, a new object.
-		expect(fx.ctx.replaceConfig).toHaveBeenCalledTimes(1);
-		expect(fx.host.config).not.toBe(before);
-		expect(fx.host.config.server.port).toBe(24000);
-		expect(fx.host.startedWith?.port).toBe(24000);
-		expect(fx.notices).toEqual(['Imported: general settings, global security']);
-	});
-
-	it('does not restart a stopped server, but still syncs the status bar', async () => {
-		fx.files.nextPick = importFile(c => { c.server.enabled = true; });
-		runImport().button('Import selected').click();
-		await flush();
-		expect(fx.calls).toEqual(['pickJsonFile', 'replaceConfig', 'saveSettings', 'syncServerStatusBar', 'update', 'notice']);
-	});
-
-	it('cancelling the modal changes nothing', async () => {
-		fx.files.nextPick = importFile(() => {});
-		const {button} = runImport();
-		button('Cancel').click();
-		await flush();
-		expect(fx.calls).toEqual(['pickJsonFile']);
-	});
-
-	it('rejects a file that is not JSON with a Notice', () => {
-		fx.files.nextPick = '{not json';
-		const {onOpen} = runImport();
-		expect(onOpen).not.toHaveBeenCalled();
-		expect(fx.notices).toEqual(['Import failed: file is not valid JSON']);
-	});
-
-	it('rejects a non-Kado export with the parser message', () => {
-		fx.files.nextPick = JSON.stringify({format: 'other'});
-		const {onOpen} = runImport();
-		expect(onOpen).not.toHaveBeenCalled();
-		expect(fx.notices[0]).toMatch(/^Import failed: Not a Kado config export/);
-	});
-
-	it('a failed save after import shows a Notice and skips the restart', async () => {
-		fx.host.running = true;
-		fx.host.saveSettings = async () => { throw new Error('disk full'); };
-		fx.files.nextPick = importFile(() => {});
-		runImport().button('Import selected').click();
-		await flush();
-		expect(fx.notices).toEqual(['Could not save Kado settings']);
-		expect(fx.calls).not.toContain('stopServer');
-	});
-
-	it('a failed save restores the previous config object', async () => {
-		const before = fx.host.config;
-		fx.host.saveSettings = async () => { throw new Error('disk full'); };
-		fx.files.nextPick = importFile(c => { c.server.port = 24000; });
-		runImport().button('Import selected').click();
-		await flush();
-		expect(fx.host.config).toBe(before);
-		expect(fx.calls).not.toContain('update');
-	});
-
-	it('a failed restart is reported, and the tab still refreshes', async () => {
-		fx.host.running = true;
-		fx.host.startServer = async () => { throw new Error('port in use'); };
-		fx.files.nextPick = importFile(c => { c.server.enabled = true; });
-		runImport().button('Import selected').click();
-		await flush();
-		expect(fx.notices).toEqual([
-			'Imported, but the server could not be restarted',
-			'Imported: general settings, global security',
-		]);
-		expect(fx.calls).toContain('syncServerStatusBar');
-		expect(fx.calls).toContain('update');
 	});
 });

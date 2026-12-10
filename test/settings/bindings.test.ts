@@ -454,6 +454,23 @@ describe('SettingsBindings.validate — value check for control validate hooks',
 		expect(bindings.validate('server.port', 0)).toMatch(/1 to 65535/);
 	});
 
+	it('never causes a host side effect, for any key or value', () => {
+		const keys: BindingKey[] = [
+			'server.enabled', 'server.connectionType', 'server.host', 'server.port',
+			'server.rateLimitMaxRequests', 'server.rateLimitWindowSeconds',
+			'renameWhenLinkUpdateOff', 'renameTimeoutSeconds',
+			'audit.enabled', 'audit.logDirectory', 'audit.logFileName', 'audit.maxSizeMb', 'audit.maxRetainedLogs',
+			'debugLogging', 'security.listMode', 'security.allowActiveNote', 'security.allowOtherNotes',
+			KEY('label'), KEY('enabled'), KEY('listMode'), KEY('allowActiveNote'), KEY('allowOtherNotes'),
+		];
+		const values: unknown[] = [true, false, 1, 0, 'x', 'local', 'public', '0.0.0.0', undefined];
+		for (const running of [false, true]) {
+			host.running = running;
+			for (const key of keys) for (const value of values) bindings.validate(key, value);
+		}
+		expect(host.calls).toEqual([]);
+	});
+
 	it('reports an unknown key', () => {
 		expect(bindings.validate('key:k_missing00000.enabled' as BindingKey, true)).toBe('Unknown setting: key:k_missing00000.enabled');
 	});

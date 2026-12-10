@@ -2,7 +2,7 @@
  * General settings definitions (spec 011, PRD F2/F3/F5; replaces
  * tabs/GeneralTab.ts at the Phase 3 cut-over): the headingless Status/Enable
  * rows, then the groups Server, API keys, Rename, Audit logging, Developer
- * and Backup & restore.
+ * and Backup & restore (composed from backup.ts).
  *
  * Plain rows are native controls keyed by BindingKey, so the tab's
  * get/setControlValue route them to SettingsBindings, and their `validate`
@@ -22,18 +22,9 @@ import type {
 	ToggleComponent,
 } from 'obsidian';
 import type {BindingKey} from '../bindings';
-import type {DefinitionContext} from './context';
+import {reportSaveFailure, type DefinitionContext} from './context';
 import {RenameRiskModal} from '../components/RenameRiskModal';
-import {ImportConfigModal} from '../components/ImportConfigModal';
-import {
-	applyImport,
-	exportConfig,
-	parseImport,
-	type ImportChanges,
-	type ImportSelection,
-	type ParseResult,
-} from '../../core/config-portability';
-import type {KadoConfig} from '../../types/canonical';
+import {backupGroup} from './backup';
 
 type Item = SettingDefinitionItem<BindingKey>;
 type GroupItem = SettingGroupItem<BindingKey>;
@@ -53,8 +44,8 @@ export interface GeneralSlots {
 }
 
 const SERVER_ALIASES = ['MCP server', 'HTTP'];
+const AUDIT_LOG_FAILED = 'Could not open the audit log';
 const AUDIT_ALIASES = ['log', 'history'];
-const SAVE_FAILED = 'Could not save Kado settings';
 const RENAME_DOCS_URL = 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/api-reference.md#tool-kado-rename';
 const DEBUG_DOCS_URL = 'https://github.com/MMoMM-org/miyo-kado/blob/main/docs/debug-logging.md';
 
@@ -83,11 +74,6 @@ export function buildGeneralDefinitions(ctx: DefinitionContext, slots: GeneralSl
 /** `validate` hook delegating to the bindings, so the UI and `set` share one rule. */
 function validated(ctx: DefinitionContext, key: BindingKey): (value: unknown) => string | undefined {
 	return value => ctx.bindings.validate(key, value);
-}
-
-function reportSaveFailure(ctx: DefinitionContext, error: unknown): void {
-	console.debug('[Kado] settings save failed', error);
-	ctx.notice(SAVE_FAILED);
 }
 
 // ── Status / Server ──
@@ -265,7 +251,7 @@ function auditGroup(ctx: DefinitionContext): Item {
 				name: 'View audit log',
 				aliases: AUDIT_ALIASES,
 				visible: () => ctx.host.getConfig().audit.enabled,
-				action: () => void openAuditLog(ctx),
+				action: () => void openAuditLog(ctx).catch(error => reportAuditLogFailure(ctx, error)),
 			},
 		],
 	};
@@ -298,6 +284,11 @@ async function openAuditLog(ctx: DefinitionContext): Promise<void> {
 	}
 }
 
+function reportAuditLogFailure(ctx: DefinitionContext, error: unknown): void {
+	console.debug('[Kado] opening the audit log failed', error);
+	ctx.notice(AUDIT_LOG_FAILED);
+}
+
 function developerGroup(): Item {
 	const desc = createFragment((frag) => {
 		frag.append('Emit debug messages to the developer console (off by default). Requires the developer tools "Verbose" log level — see ');
@@ -309,95 +300,4 @@ function developerGroup(): Item {
 		heading: 'Developer',
 		items: [{name: 'Debug logging', desc, aliases: ['verbose', 'console'], control: {type: 'toggle', key: 'debugLogging'}}],
 	};
-}
-
-// ── Backup & restore ──
-
-function backupGroup(ctx: DefinitionContext): Item {
-	const exportDesc = createFragment((frag) => {
-		frag.append('Download the whole configuration as a JSON file. ');
-		frag.createEl('strong', {text: 'The file contains your API key secrets — store it securely and never share it.'});
-	});
-	return {
-		type: 'group',
-		heading: 'Backup & restore',
-		items: [
-			{name: 'Export configuration', desc: exportDesc, aliases: ['backup'], action: el => exportConfiguration(ctx, el)},
-			{
-				name: 'Import configuration',
-				desc: 'Restore from an exported file. You choose which sections to apply; nothing changes until you confirm.',
-				aliases: ['restore'],
-				action: () => importConfiguration(ctx),
-			},
-		],
-	};
-}
-
-function exportConfiguration(ctx: DefinitionContext, el: HTMLElement): void {
-	const envelope = exportConfig(ctx.host.getConfig(), Date.now());
-	ctx.files.downloadJson(el, 'kado-config.json', JSON.stringify(envelope, null, 2));
-	ctx.notice('Configuration exported — the file contains secret keys, keep it safe');
-}
-
-function importConfiguration(ctx: DefinitionContext): void {
-	ctx.files.pickJsonFile((text) => {
-		const parsed = parseImportText(text);
-		if (!parsed.ok) {
-			ctx.notice(`Import failed: ${parsed.error}`);
-			return;
-		}
-		new ImportConfigModal(ctx.app, {
-			summary: parsed.summary,
-			onConfirm: selection => void applyImported(ctx, parsed.config, selection),
-		}).open();
-	});
-}
-
-function parseImportText(text: string): ParseResult {
-	try {
-		return parseImport(JSON.parse(text));
-	} catch {
-		return {ok: false, error: 'file is not valid JSON'};
-	}
-}
-
-/** Replace → save (rolled back on failure) → restart if needed → status bar → update → Notice. */
-async function applyImported(ctx: DefinitionContext, incoming: KadoConfig, selection: ImportSelection): Promise<void> {
-	const previous = ctx.host.getConfig();
-	const {config: merged, changes} = applyImport(previous, incoming, selection);
-	ctx.replaceConfig(merged);
-	try {
-		await ctx.host.saveSettings();
-	} catch (error) {
-		ctx.replaceConfig(previous);
-		reportSaveFailure(ctx, error);
-		return;
-	}
-	if (changes.general) await restartIfRunning(ctx, merged);
-	ctx.host.syncServerStatusBar();
-	ctx.update();
-	ctx.notice(summarizeImportChanges(changes));
-}
-
-/** Applies imported server settings live; a failed start is reported, not thrown. */
-async function restartIfRunning(ctx: DefinitionContext, merged: KadoConfig): Promise<void> {
-	const {host} = ctx;
-	if (!host.isServerRunning()) return;
-	try {
-		await host.stopServer();
-		if (merged.server.enabled) await host.startServer(merged.server);
-	} catch (error) {
-		console.debug('[Kado] server restart after import failed', error);
-		ctx.notice('Imported, but the server could not be restarted');
-	}
-}
-
-/** Builds a human-readable Notice message from the applied import changes. */
-function summarizeImportChanges(changes: ImportChanges): string {
-	const parts: string[] = [];
-	if (changes.general) parts.push('general settings');
-	if (changes.security) parts.push('global security');
-	if (changes.keysAdded) parts.push(`${changes.keysAdded} key(s) added`);
-	if (changes.keysReplaced) parts.push(`${changes.keysReplaced} key(s) replaced`);
-	return parts.length > 0 ? `Imported: ${parts.join(', ')}` : 'Nothing was selected to import';
 }

@@ -140,15 +140,19 @@ interface ResolvedBinding {
 	effect(): Promise<void>;
 }
 
-/** The host as seen by `validate`: the server lock never applies to a value check. */
+/**
+ * The host as seen by `validate`: the server lock never applies to a value
+ * check, and every side-effecting method is a no-op so validation can never
+ * save, start or stop anything.
+ */
 function stoppedView(host: SettingsHost): SettingsHost {
 	return {
 		getConfig: () => host.getConfig(),
-		saveSettings: () => host.saveSettings(),
-		startServer: server => host.startServer(server),
-		stopServer: () => host.stopServer(),
+		saveSettings: async () => {},
+		startServer: async () => {},
+		stopServer: async () => {},
 		isServerRunning: () => false,
-		syncServerStatusBar: () => host.syncServerStatusBar(),
+		syncServerStatusBar: () => {},
 	};
 }
 

@@ -42,3 +42,11 @@ export interface DefinitionContext {
 	notice(message: string): void;
 	files: JsonFileIo;
 }
+
+const SAVE_FAILED = 'Could not save Kado settings';
+
+/** Logs a failed settings save and tells the user; shared by every definition builder. */
+export function reportSaveFailure(ctx: DefinitionContext, error: unknown): void {
+	console.debug('[Kado] settings save failed', error);
+	ctx.notice(SAVE_FAILED);
+}
