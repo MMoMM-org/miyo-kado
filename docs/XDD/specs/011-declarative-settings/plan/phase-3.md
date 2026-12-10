@@ -31,7 +31,7 @@ phase: 3
 
 Swaps the registered tab to the declarative shell and removes the old UI.
 
-- [ ] **T3.1 Declarative KadoSettingsTab** `[activity: frontend-ui]`
+- [x] **T3.1 Declarative KadoSettingsTab** `[activity: frontend-ui]`
 
   1. Prime: `src/settings/SettingsTab.ts`, `src/main.ts` (tab registration L181-182, `onExternalSettingsChange` L271-274, `saveSettings`, `syncServerStatusBar`, `openKadoSettings`), Hashi `src/settings/SettingsTab.ts` `[ref: SDD/Internal API Changes; ADR-1, ADR-5]`
   2. Test (RED):
@@ -49,7 +49,7 @@ Swaps the registered tab to the declarative shell and removes the old UI.
 
   1. Prime: `src/settings/tabs/GeneralTab.ts`, `GlobalSecurityTab.ts`, `ApiKeyTab.ts`; `styles.css` (tab bar, header, unused classes from `research.md`); `eslint.config.mts` L27-32; `test/settings.test.ts`, `test/settings/tabs/*.test.ts`, `test/settings/HeaderSection.test.ts` `[ref: SDD/Directory Map; SDD/Technical Debt]`
   2. Test: behaviour tests of the deleted tab files are already re-expressed in Phase 2 (check each old test has a counterpart; list the mapping in the task report); `test/settings.test.ts` rewritten against the definition tree; HeaderSection tests adapted to the row; a test asserts no `kado-tab` element/class is produced `[ref: PRD/F1.5]`
-  3. Implement: delete the three old tab files and their tests; `DryRunTab.ts` keeps only what the page uses (split the result/verdict rendering into its own file, e.g. `DryRunResult.ts`; T2.4 review); remove `kado-tab-*`, `kado-hidden`, `kado-tab-content`, the container padding meant for the tab layout, and the already-unused classes; adapt header CSS to the row (hanko right, no double name); enable `obsidianmd/settings-tab/prefer-setting-definitions`; remove the old `display()` stub from the mock if unused; `deleteKey` in definitions/api-key.ts returns early for a key already removed (no needless save/sync; T2.3 review) with a test
+  3. Implement: delete the three old tab files and their tests; `DryRunTab.ts` keeps only what the page uses (split the result/verdict rendering into its own file, e.g. `DryRunResult.ts`; T2.4 review); remove `kado-tab-*`, `kado-hidden`, `kado-tab-content`, the container padding meant for the tab layout, and the already-unused classes; adapt header CSS to the row (hanko right, no double name); enable `obsidianmd/settings-tab/prefer-setting-definitions`; remove the old `display()` stub from the mock if unused; `deleteKey` in definitions/api-key.ts returns early for a key already removed (no needless save/sync; T2.3 review) with a test; `.kado-settings` container class is no longer set by the tab (T3.1) — drop or re-home its `padding` rule. T3.1 review notes (advisory): in `SettingsTab.ts` add a one-line comment on `SaveFailure` that `persist()` logs the wrapper (original in `.reason`); add `setControlValue` tests for an effect that throws after a successful save (e.g. `startServer` fails) and for `update()` after a failed save; drop the trailing `as SettingDefinitionItem[]` cast in `getSettingDefinitions` if the builder types allow it
   4. Validate: full validation command green with the rule on; stylelint clean
   5. Success: one render path left `[ref: SDD/Quality Requirements]`
 
