@@ -85,6 +85,7 @@ Builds every part of the new definition tree, one area per task, each fully test
      - state entered, page hidden and displayed again (new instance from the factory, same `DryRunState`) → same values and result `[ref: PRD/F3.4]`
      - no keys → "Create an API key first…" `[ref: PRD/Detailed spec edge cases]`
      - first UI tests for the form: operation change rebuilds fields, other inputs keep focus (result rebuilt in place)
+     - the key dropdown uses `key.ref` as option value instead of the secret `key.id` (found in T2.3; ADR-2 keeps secrets out of the DOM); `DryRunState` stores the ref
   3. Implement: `src/settings/pages/PermissionTestPage.ts` reusing the DryRun renderer
   4. Validate: scoped tests, full validation command
   5. Success: Permission test parity with persistent state `[ref: SDD/Acceptance Criteria; F3]`
