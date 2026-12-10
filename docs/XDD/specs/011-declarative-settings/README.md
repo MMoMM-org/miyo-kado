@@ -5,9 +5,9 @@
 | Field | Value |
 |-------|-------|
 | **Created** | 2026-12-10 |
-| **Current Phase** | PLAN |
-| **Decomposition tier** | {{DECOMPOSITION_TIER}} |
-| **Model tier** | {{MODEL_TIER}} |
+| **Current Phase** | Ready |
+| **Decomposition tier** | Incremental |
+| **Model tier** | hard |
 | **Last Updated** | 2026-12-10 |
 
 ## Documents
@@ -16,7 +16,7 @@
 |----------|--------|-------|
 | requirements.md | completed | Approved 2026-12-10 |
 | solution.md | completed | ADR-1..6 confirmed 2026-12-10 |
-| plan/ | pending |  |
+| plan/ | completed | 4 phases, 17 tasks (Incremental) |
 
 **Status values**: `pending` | `in_progress` | `completed` | `skipped`
 
@@ -38,6 +38,9 @@
 | 2026-12-10 | ADR-1..6 confirmed | Dot-path bindings + effect table; non-secret key ref as page id; render rows + imperative Permission test page; 門 outline from Noto Sans JP (OFL) as in Hashi; update()/refreshDomState refresh model; tests on the definition tree |
 | 2026-12-10 | Audit log directory uses the built-in folder control | Replaces text + Browse (VaultFolderModal offered "** (Full vault)"); validation kept |
 | 2026-12-10 | Hashi spec 007 adopted as reference | miyo-tomo-hashi branch feat/declarative-settings did the same migration (ADR-032) |
+| 2026-12-10 | Decomposition tier: Incremental (recommended Incremental) | Classifier rule 1: component_count ≈ 10 ≥ 2 |
+| 2026-12-10 | Model tier: hard (recommended hard) | Classifier rule 3: novel_pattern = true (SettingsBindings effect table), high_risks = 1, adr_count = 6 |
+| 2026-12-10 | Plan written | 4 phases: foundations (typings, mock, key ref, bindings, icon) → definition builders → cut-over → docs/live/release; no parallel tasks (one working tree) |
 
 ## Context
 

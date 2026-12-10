@@ -1,0 +1,58 @@
+---
+title: "Phase 3: Declarative tab cut-over"
+status: pending
+version: "1.0"
+phase: 3
+---
+
+# Phase 3: Declarative tab cut-over
+
+## Phase Context
+
+**GATE**: Read all referenced files before starting this phase.
+
+**Specification References**:
+- `[ref: SDD/Internal API Changes]` — `KadoSettingsTab` contract
+- `[ref: SDD/Directory Map]` — files to modify/delete
+- `[ref: SDD/Runtime View]` — primary flow and error handling
+- `[ref: SDD/Architecture Decisions; ADR-1, ADR-5]`
+- `[ref: SDD/Technical Debt]` — unused CSS
+
+**Key Decisions**:
+- One switch: the tab stops implementing `display()` and the hand-rolled tab bar in the same task; no fallback.
+- `main.ts` implements `SettingsHost` for the bindings.
+
+**Dependencies**:
+- Phases 1 and 2.
+
+---
+
+## Tasks
+
+Swaps the registered tab to the declarative shell and removes the old UI.
+
+- [ ] **T3.1 Declarative KadoSettingsTab** `[activity: frontend-ui]`
+
+  1. Prime: `src/settings/SettingsTab.ts`, `src/main.ts` (tab registration L181-182, `onExternalSettingsChange` L271-274, `saveSettings`, `syncServerStatusBar`, `openKadoSettings`), Hashi `src/settings/SettingsTab.ts` `[ref: SDD/Internal API Changes; ADR-1, ADR-5]`
+  2. Test (RED):
+     - tab `icon === 'kado-gate'`; `registerKadoIcon` called in `onload` before `addSettingTab` `[ref: PRD/F2.3]`
+     - `getSettingDefinitions()` returns header → general → groups → pages in SDD order; non-empty; no `display` override `[ref: PRD/F1.5, F2.1]`
+     - `getControlValue`/`setControlValue` delegate to bindings; a rejected value surfaces its message and nothing is saved `[ref: PRD/F3.2]`
+     - `onExternalSettingsChange` calls `tab.update()` (not `display()`) and the tab shows new values `[ref: PRD/F3.6]`
+     - `DryRunState` lives on the tab and survives `update()` `[ref: PRD/F3.4]`
+     - status bar click still opens Kado's settings
+  3. Implement: rewrite `SettingsTab.ts` as the thin shell; `main.ts` implements `SettingsHost` (save, start/stop server, status bar sync, `isServerRunning`, `alwaysUpdateLinks`, settings reassignment on import); remove `onRedisplay`/`onSwitchTab`
+  4. Validate: full validation command
+  5. Success: the declarative tab is the registered one `[ref: SDD/Acceptance Criteria; F1, F2, F3]`
+
+- [ ] **T3.2 Remove the old UI and re-enable lint** `[activity: frontend-ui]`
+
+  1. Prime: `src/settings/tabs/GeneralTab.ts`, `GlobalSecurityTab.ts`, `ApiKeyTab.ts`; `styles.css` (tab bar, header, unused classes from `research.md`); `eslint.config.mts` L27-32; `test/settings.test.ts`, `test/settings/tabs/*.test.ts`, `test/settings/HeaderSection.test.ts` `[ref: SDD/Directory Map; SDD/Technical Debt]`
+  2. Test: behaviour tests of the deleted tab files are already re-expressed in Phase 2 (check each old test has a counterpart; list the mapping in the task report); `test/settings.test.ts` rewritten against the definition tree; HeaderSection tests adapted to the row; a test asserts no `kado-tab` element/class is produced `[ref: PRD/F1.5]`
+  3. Implement: delete the three old tab files and their tests; `DryRunTab.ts` keeps only what the page uses; remove `kado-tab-*`, `kado-hidden`, `kado-tab-content`, the container padding meant for the tab layout, and the already-unused classes; adapt header CSS to the row (hanko right, no double name); enable `obsidianmd/settings-tab/prefer-setting-definitions`; remove the old `display()` stub from the mock if unused
+  4. Validate: full validation command green with the rule on; stylelint clean
+  5. Success: one render path left `[ref: SDD/Quality Requirements]`
+
+- [ ] **T3.3 Phase Validation** `[activity: validate]`
+
+  - Full validation command green; test count reported against the Phase 1 baseline with the old→new test mapping. Commit: `feat(settings): switch to declarative settings` (no `!`: raising minAppVersion is not a breaking change for MCP clients).
