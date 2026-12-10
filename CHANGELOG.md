@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/MMoMM-org/miyo-kado/compare/1.5.0...1.6.0) (2026-12-10)
+
+### Features
+
+* switch Kado's settings to Obsidian's declarative settings ([#167](https://github.com/MMoMM-org/miyo-kado/issues/167)) ([5a7d515](https://github.com/MMoMM-org/miyo-kado/commit/5a7d51502e915d64439b4d31935ab96be6b44d7b)), closes [#164](https://github.com/MMoMM-org/miyo-kado/issues/164) [#165](https://github.com/MMoMM-org/miyo-kado/issues/165) [#166](https://github.com/MMoMM-org/miyo-kado/issues/166) [#137](https://github.com/MMoMM-org/miyo-kado/issues/137)
+
 ## [1.5.0](https://github.com/MMoMM-org/miyo-kado/compare/1.4.1...1.5.0) (2026-12-10)
 
 ### Features
