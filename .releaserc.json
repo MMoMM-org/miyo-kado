@@ -23,7 +23,8 @@
 			"assets": [
 				{"path": "build/main.js", "label": "main.js"},
 				{"path": "build/manifest.json", "label": "manifest.json"},
-				{"path": "build/styles.css", "label": "styles.css"}
+				{"path": "build/styles.css", "label": "styles.css"},
+				{"path": "THIRD_PARTY_NOTICES.md", "label": "THIRD_PARTY_NOTICES.md"}
 			]
 		}]
 	]

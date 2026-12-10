@@ -24,7 +24,7 @@ describe('KADO_GATE_SVG', () => {
 
 	it('uses only absolute commands with coordinates inside the 0–100 box', () => {
 		const d = pathData(KADO_GATE_SVG);
-		expect(d).toMatch(/^[MLCQZ0-9.\s-]+$/);
+		expect(d).toMatch(/^[MLCZ0-9.\s-]+$/);
 		const numbers = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
 		expect(numbers.length).toBeGreaterThan(0);
 		for (const n of numbers) {

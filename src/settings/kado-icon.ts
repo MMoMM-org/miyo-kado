@@ -27,6 +27,7 @@ import {addIcon} from 'obsidian';
 
 export const KADO_ICON_ID = 'kado-gate';
 
+/*! 門 outline from Noto Sans JP (© 2014-2021 Adobe, http://www.adobe.com/), SIL Open Font License 1.1 — https://openfontlicense.org — full notice and licence: THIRD_PARTY_NOTICES.md */
 const KADO_GATE_PATH_DATA = [
 	'M36.9 25.9L36.9 36L14.5 36L14.5 25.9Z',
 	'M36.9 19.9L14.5 19.9L14.5 10.6L36.9 10.6Z',

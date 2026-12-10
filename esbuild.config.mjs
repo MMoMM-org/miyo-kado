@@ -113,6 +113,8 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: `${outdir}/main.js`,
 	minify: prod,
+	// Keep /*! and @license comments (OFL notice for the 門 icon outline).
+	legalComments: 'inline',
 	loader: {
 		// Inline binary assets as base64 data URIs. See copy-assets plugin
 		// header for why the alternative (sibling `assets/` in the release)
