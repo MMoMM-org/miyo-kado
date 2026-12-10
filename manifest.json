@@ -2,7 +2,7 @@
 	"id": "miyo-kado",
 	"name": "MiYo Kado",
 	"version": "1.5.0",
-	"minAppVersion": "1.6.6",
+	"minAppVersion": "1.14.0",
 	"description": "Security-first MCP gateway with default-deny permissions and audit logging.",
 	"author": "Marcus Breiden",
 	"authorUrl": "https://www.mmomm.org",

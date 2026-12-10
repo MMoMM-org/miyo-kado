@@ -87,7 +87,7 @@ function renderKeyManagement(
 		.setDesc('Replaces the secret. Old key is immediately invalidated.')
 		.addButton(btn => btn
 			.setButtonText('Regenerate')
-			.setWarning()
+			.setDestructive()
 			.onClick(() => {
 				new ConfirmModal(plugin.app, 'Regenerate API key?', 'The old key will be invalidated immediately. Connected clients will need the new key.', async () => {
 					key.id = `kado_${crypto.randomUUID()}`;
@@ -280,7 +280,7 @@ function renderDangerZone(
 		.setDesc('This cannot be undone.')
 		.addButton(btn => btn
 			.setButtonText('Delete key')
-			.setWarning()
+			.setDestructive()
 			.onClick(() => {
 				new ConfirmModal(
 					plugin.app,

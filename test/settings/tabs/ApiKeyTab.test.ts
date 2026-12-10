@@ -126,6 +126,18 @@ describe('renderApiKeyTab — rendering', () => {
 		expect(keyDisplay?.textContent).toBe('kado_test-display');
 	});
 
+	it('styles the Regenerate and Delete key buttons as destructive (Obsidian 1.13+ setDestructive)', () => {
+		const container = renderSandbox();
+		const key = makeApiKey({id: 'kado_a'});
+		const {plugin} = mockPlugin([key]);
+
+		renderApiKeyTab(container, plugin, key.id, vi.fn(), vi.fn());
+
+		const destructive = Array.from(container.querySelectorAll('button.mod-destructive'))
+			.map((b) => b.textContent);
+		expect(destructive).toEqual(['Regenerate', 'Delete key']);
+	});
+
 	it('pre-fills the rename input with the current key label', () => {
 		const container = renderSandbox();
 		const key = makeApiKey({id: 'kado_a', label: 'Original Label'});
