@@ -1,3 +1,9 @@
+## [1.6.1](https://github.com/MMoMM-org/miyo-kado/compare/1.6.0...1.6.1) (2026-12-11)
+
+### Bug Fixes
+
+* **deps:** ship patched @hono/node-server to users ([#175](https://github.com/MMoMM-org/miyo-kado/issues/175)) ([537368a](https://github.com/MMoMM-org/miyo-kado/commit/537368ab5480ab2de9f452c7bcc8bcc4309d5d0e)), closes [#173](https://github.com/MMoMM-org/miyo-kado/issues/173) [#174](https://github.com/MMoMM-org/miyo-kado/issues/174)
+
 ## [1.6.0](https://github.com/MMoMM-org/miyo-kado/compare/1.5.0...1.6.0) (2026-12-10)
 
 ### Features
