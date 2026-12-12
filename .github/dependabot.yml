@@ -44,6 +44,14 @@ updates:
           # Revisit when release-notes-generator moves to writer 9.
           - dependency-name: "conventional-changelog-conventionalcommits"
             update-types: ["version-update:semver-major"]
+          # semantic-release 26 (2026-12) needs Node >= 26.13 (CI and local dev
+          # run Node 24) and depends on beta releases of @semantic-release/npm
+          # (14), commit-analyzer (14) and release-notes-generator (15); any
+          # failure lands in the release step (#180). Revisit when those three
+          # are on their "latest" dist-tag — likely together with the preset
+          # rule above.
+          - dependency-name: "semantic-release"
+            update-types: ["version-update:semver-major"]
           # Types describe the Node.js that runs Kado: the one bundled in
           # Obsidian's Electron, not the newest release. A newer major
           # type-checks APIs that users' Obsidian may not have. Bump by hand
